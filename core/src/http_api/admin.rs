@@ -90,6 +90,8 @@ async fn route(
             json!({
                 "admin_password_configured": api.teams.admin_password_configured().map_err(ApiError::internal)?,
                 "api": api.status().map_err(ApiError::internal)?,
+                // The administration page follows the theme of the application.
+                "theme": service.store.settings().map_err(ApiError::internal)?.theme,
             }),
         )),
         ["teams"] => match *request.method() {

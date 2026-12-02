@@ -56,7 +56,7 @@ export interface AdminKey{
 export const adminBootstrap=()=>request<{configured:boolean}>('/admin/session');
 export const adminLogin=(password:string)=>request<{token:string;expires_at:number}>('/admin/session',{method:'POST',body:{password}});
 export const adminLogout=()=>request<{closed:boolean}>('/admin/session',{method:'DELETE'});
-export const adminStatus=()=>request<{admin_password_configured:boolean;api:any}>('/admin/api/status');
+export const adminStatus=()=>request<{admin_password_configured:boolean;api:any;theme?:string}>('/admin/api/status');
 export const adminTeams=()=>request<{teams:AdminTeam[]}>('/admin/api/teams');
 export const adminCreateTeam=(name:string)=>request<AdminTeam>('/admin/api/teams',{method:'POST',body:{name}});
 export const adminRenameTeam=(id:string,name:string)=>request<{updated:boolean}>(`/admin/api/teams/${id}`,{method:'PATCH',body:{name}});
