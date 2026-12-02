@@ -49,6 +49,7 @@ async fn route(
     local: SocketAddr,
 ) -> Result<HttpResponse, ApiError> {
     let path = request.uri().path().to_owned();
+    let query = request.uri().query().unwrap_or("").to_owned();
     if path == "/admin/session" {
         return match *request.method() {
             Method::GET => Ok(response(
@@ -186,7 +187,9 @@ async fn route(
             _ => Err(method_not_allowed()),
         },
         ["audit"] => {
-            let url = reqwest::Url::parse(&format!("http://localhost/admin/api/audit"))
+            // The query string of the real request decides the filter; parsing
+            // a fixed URL would silently drop every parameter.
+            let url = reqwest::Url::parse(&format!("http://localhost/admin/api/audit?{query}"))
                 .map_err(ApiError::bad)?;
             let mut team_id = None;
             let mut limit = None;

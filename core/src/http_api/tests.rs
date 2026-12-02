@@ -1320,6 +1320,72 @@ async fn the_admin_page_is_served_as_html() {
 }
 
 #[tokio::test]
+async fn the_admin_audit_filters_by_team_and_limit() {
+    let f = Fixture::new().await;
+    f.service
+        .teams
+        .set_admin_password("correct horse battery")
+        .unwrap();
+    let client = reqwest::Client::new();
+    let session: Value = client
+        .post(format!("{}/admin/session", f.url))
+        .json(&json!({"password":"correct horse battery"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let token = session["token"].as_str().unwrap().to_owned();
+    let first = f.team("第一团队").await;
+    let second = f.team("第二团队").await;
+    for team in [&first, &second] {
+        f.service
+            .teams
+            .create_key(&team.id, "agent", sag_protocol::teams::Permissions::read_only())
+            .unwrap();
+    }
+    let all: Value = client
+        .get(format!("{}/admin/api/audit?limit=100", f.url))
+        .header("x-sag-admin-token", &token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(all["entries"].as_array().unwrap().len(), 4);
+    // The filter and the limit are read from the request query string.
+    let filtered: Value = client
+        .get(format!(
+            "{}/admin/api/audit?limit=100&team_id={}",
+            f.url, first.id
+        ))
+        .header("x-sag-admin-token", &token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let entries = filtered["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2, "{filtered}");
+    assert!(entries
+        .iter()
+        .all(|entry| entry["team_id"] == first.id));
+    let limited: Value = client
+        .get(format!("{}/admin/api/audit?limit=1", f.url))
+        .header("x-sag-admin-token", &token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(limited["entries"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn the_admin_plane_requires_its_own_password() {
     let f = Fixture::new().await;
     let client = reqwest::Client::new();
