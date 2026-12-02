@@ -42,9 +42,9 @@ sag team admin-password status
    | Write | Upload or replace files, submit links, refresh links |
    | Delete | Delete files and link documents |
 
-5. The full key is shown once — copy it immediately. The page also prints an MCP configuration that you can import into a client as is.
+5. The full key appears once in a dialog and must be acknowledged with **I saved it** before it closes. Copy it immediately; the page also prints an MCP configuration that you can import into a client as is. Leaving the page before the dialog closes warns that the key is not saved yet.
 
-Give different agents different keys so that each one can be revoked and audited on its own.
+Give different agents different keys so that each one can be revoked and audited on its own. Deleting a key asks for a confirmation, and a deleted key stops working at once and cannot be restored — create a new one instead. The selected team is kept in the `team` query parameter, so a reload or a shared link stays on the same team.
 
 ## Agent operations over MCP
 

@@ -2,9 +2,14 @@
 // lived session token that is kept in sessionStorage only.
 const tokenKey='sag.admin.token';
 
-let token=typeof sessionStorage!=='undefined'?sessionStorage.getItem(tokenKey)??'':'';
+let token='';
 
-export function adminToken(){return token;}
+/** Read the session token from storage on every call so a second tab that
+ * signs in or out is not served a stale value. */
+export function adminToken(){
+ token=typeof sessionStorage!=='undefined'?sessionStorage.getItem(tokenKey)??'':token;
+ return token;
+}
 
 export function setAdminToken(value:string){
  token=value;
