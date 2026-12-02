@@ -157,6 +157,8 @@ pub fn endpoint(config: &ModelConfig, jev: bool) -> String {
     let normalized = if complete {
         path.to_owned()
     } else {
+        // The decision model always speaks System One, including the Bailian
+        // decision model that serves it at `/compatible-mode/v1/systemone`.
         let suffix = if !jev { "chat/completions" }
             else if path == "/v1" && decisions::official_origin(&url) { "decisions" }
             else { "systemone" };

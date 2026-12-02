@@ -20,7 +20,7 @@ description: "配置回答模型、决策模型与 MinerU 文档解析，并验�
 
 ### 供应商
 
-选择供应商后会填入对应接口地址。问答模型提供 OpenAI、DeepSeek、GLM、OpenRouter、302.AI 和自定义；决策模型提供 Zleap、OpenAI、302.AI、OpenRouter、Typesafe 和自定义。首次启动默认选择 Zleap；已有用户的服务地址和模型配置保持不变。
+选择供应商后会填入对应接口地址。问答模型提供 OpenAI、DeepSeek、GLM、OpenRouter、302.AI 和自定义；决策模型提供 Zleap、OpenAI、百炼、302.AI、OpenRouter、Typesafe 和自定义。首次启动默认选择 Zleap；已有用户的服务地址和模型配置保持不变。
 
 问答接口和决策模型判断接口是两类接口，不能只因供应商相同就互换地址。自定义服务必须兼容对应接口。
 
@@ -33,6 +33,8 @@ description: "配置回答模型、决策模型与 MinerU 文档解析，并验�
 切换到不同服务来源后，需要填写新供应商的 API Key。应用不会把原供应商密钥直接用于新的来源。
 
 决策模型可填写基础地址（如 `http://127.0.0.1:8000/v1`），也可填写完整的 `/systemone` 或 `/decisions` 接口地址，程序不会重复追加接口路径。
+
+阿里云百炼提供原生的[决策模型](https://help.aliyun.com/zh/model-studio/decision-model-api)（System One 协议），程序直接按该协议调用，地址填到 `/compatible-mode/v1` 即可，程序会自动请求 `/systemone`。百炼要求问题描述是纯文本，程序会把判定条件与候选片段拼成一段文本；每次请求最多 16 个问题，程序会自动分批。
 
 ### 决策模型鉴权方式
 
@@ -47,9 +49,11 @@ description: "配置回答模型、决策模型与 MinerU 文档解析，并验�
 
 点击 **获取模型列表**，可用当前接口地址和 API Key 从供应商获取模型。弹窗支持搜索和多选，勾选后直接追加到可选模型，保留已有条目。点击 **完成** 关闭弹窗，再点击 **保存设置** 生效。如果供应商不提供模型列表，仍可手动填写。
 
-决策模型的 **模型名称** 填写一个决策模型 ID。首次默认使用 Zleap 开放平台的 `Zev-1`，地址为 `https://api.zleap.com/v1`，实际请求 `/v1/systemone`。参见[决策模型文档](https://platform.zleap.com/docs/decision)。切换供应商时，Zleap 填入 `Zev-1`，OpenAI 填入 `gpt-6-luna`，302.AI 和 Typesafe 填入 `jev-latest`，其余由用户填写。仅打开设置不会覆盖已保存的模型名称。
+决策模型的 **模型名称** 填写一个决策模型 ID。首次默认使用 Zleap 开放平台的 `Zev-1`，地址为 `https://api.zleap.com/v1`，实际请求 `/v1/systemone`。参见[决策模型文档](https://platform.zleap.com/docs/decision)。切换供应商时，Zleap 填入 `Zev-1`，OpenAI 填入 `gpt-6-luna`，百炼填入 `decision-model`，302.AI 和 Typesafe 填入 `jev-latest`，其余由用户填写。仅打开设置不会覆盖已保存的模型名称。
 
 要使用 [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions)，在决策模型中选择 **OpenAI**，确认地址是 `https://api.openai.com/v1/decisions`，填写 OpenAI API Key，测试连接后保存。启用后，使用决策模型的检索会将问题和相关原文片段发送给 OpenAI。
+
+要使用阿里云百炼，在决策模型中选择 **百炼**，地址默认是 `https://dashscope.aliyuncs.com/compatible-mode/v1`，填写对应地域的百炼 API Key。百炼按地域绑定密钥，调用哪个地域的地址就用哪个地域的密钥。推荐改用业务空间专属地址，例如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。模型填 `decision-model`；预览版 `decision-model-preview` 即将下线，不建议继续使用。百炼的决策模型需要先联系商务经理开通。启用后，使用决策模型的检索会将问题、共享证据和候选原文片段发送给百炼。
 
 <Callout title="推广">
 [Zleap 开放平台](https://platform.zleap.com)现已提供自研和自部署的决策模型 **Zev-1**，全方位优于 Jev 模型，欢迎大家试用。

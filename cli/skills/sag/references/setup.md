@@ -92,6 +92,8 @@ sag config --url "$JEV_URL" --model "$JEV_MODEL" --key-stdin < "$JEV_KEY_FILE"
 
 For a user-supplied local Jev service that requires no authentication, configure `sag config --url "$JEV_URL" --model "$JEV_MODEL" --auth none`; verify the installed CLI supports `--auth` with `sag config --help`. The URL may be a base URL or a complete `/systemone` or `/decisions` endpoint. Choose `none` only when the user identifies the service as unauthenticated.
 
+Alibaba Cloud Bailian works as a decision model through its native decision model (System One protocol): configure `sag config --url https://dashscope.aliyuncs.com/compatible-mode/v1 --model decision-model` and supply the API key of the same region as the endpoint. The per workspace endpoint `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` is recommended. The preview model `decision-model-preview` is being retired.
+
 If Bearer setup is required and credentials have not been supplied, ask the user to run `sag` in a terminal. Never invent credentials or silently change providers. If CLI access is off, report that setting; do not enable it without the user's request.
 
 ## Service commands

@@ -162,12 +162,22 @@ it('LLM 六个供应商自动填入地址，自定义地址与模型列表可以
  expect(onSave.mock.calls[0][0].answer).toMatchObject({url:'https://proxy.example/v1',model:'first',models:['first','second']});
 });
 it('Jev 预设供应商填入对应评分接口，并提供自定义选项',async()=>{
- expect(providers.jev.map(provider=>provider.label)).toEqual(['Zleap','OpenAI','302.AI','OpenRouter','Typesafe','自定义']);
+ expect(providers.jev.map(provider=>provider.label)).toEqual(['Zleap','OpenAI','百炼','302.AI','OpenRouter','Typesafe','自定义']);
  await setup();
  for(const provider of providers.jev.filter(provider=>provider.value!=='custom')){await choose('jev',provider.value);expect(address('jev').value).toBe(provider.url);}
  trigger('jev').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));
- await vi.waitFor(()=>expect(document.querySelectorAll('[role=option]')).toHaveLength(6));
+ await vi.waitFor(()=>expect(document.querySelectorAll('[role=option]')).toHaveLength(7));
  expect(document.querySelector('[role=option][data-value=custom]')).not.toBeNull();
+});
+it('切换到百炼决策模型后使用兼容接口和默认模型',async()=>{
+ const onSave=await setup({...value,jev:{...value.jev,url:'http://127.0.0.1:8000/v1',auth_mode:'none'}});
+ await choose('jev','bailian');
+ expect(address('jev').value).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1');
+ await input(key('jev'),'test-bailian-key');api.mockResolvedValue('连接成功');
+ card('jev').querySelector<HTMLButtonElement>('.settings-model-test')!.click();
+ const model={url:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'decision-model',auth_mode:'bearer'};
+ await vi.waitFor(()=>expect(api).toHaveBeenCalledWith('test_model',expect.objectContaining({kind:'jev',key:'test-bailian-key',config:expect.objectContaining(model)})));
+ await save();expect(onSave.mock.calls[0][0].jev).toMatchObject(model);
 });
 it('切换到 OpenAI 决策模型后使用官方接口和新密钥',async()=>{
  const onSave=await setup({...value,jev:{...value.jev,url:'http://127.0.0.1:8000/v1',auth_mode:'none'}});

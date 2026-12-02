@@ -2,6 +2,7 @@
 
 ## 0.4.7
 
+- **决策模型接入百炼**：决策模型供应商新增 **百炼**，直接调用百炼原生的决策模型（System One 协议，`/compatible-mode/v1/systemone`）。程序按百炼要求把判定条件与候选片段拼成纯文本，并按每次最多 16 个问题自动分批。填写 `/compatible-mode/v1` 基础地址即可，模型默认填入 `decision-model`。
 - **团队知识库**：SAG Wiki 可作为云托管的多 Agent 知识库使用。管理员在 `/admin` 创建团队，服务端自动生成 UUID 并建立团队工作目录；一个团队可创建多个授权 Key，分别授予读取、写入、删除权限，作用域固定为该团队目录。Agent 通过 MCP 的 `write_document`、`ingest_link`、`delete_document`、`list_documents`、`ingest_status` 完成上传、修改、删除和查询，也可用 HTTP `PUT /v1/files`、`POST /v1/links` 写入。团队与 Key 只能在管理后台创建，命令行仅提供 `sag team list` / `sag team keys` 只读诊断和 `sag team admin-password set` 管理员密码引导。
 - **表格与公式检索**：Markdown 和 HTML 表格按完整行索引并保留表头，点击表格引用可高亮对应行；多行公式保持完整，阅读器支持 `align`、`equation` 等公式块。升级后会在后台重建 Markdown 和 HTML 索引。
 - **Agent 聊天记录搜索**：命中导入的提问时，直接定位到同一轮的回答。
@@ -11,6 +12,7 @@
 
 ### English
 
+- **Bailian decision model**: the decision model providers now include **Bailian**, which is called through its native decision model over the System One protocol at `/compatible-mode/v1/systemone`. The app joins the decision criteria and the candidate passage into the plain text Bailian expects and splits batches at 16 questions per request. Enter the `/compatible-mode/v1` base address; the model defaults to `decision-model`.
 - **Team knowledge base**: SAG Wiki can now act as a cloud-hosted knowledge base for several agents. An administrator creates teams at `/admin`; the server generates the UUID and the team working directory, and a team can hold several keys that grant read, write and delete independently inside that directory. Agents upload, update, delete and query through the MCP tools `write_document`, `ingest_link`, `delete_document`, `list_documents` and `ingest_status`, or through the HTTP endpoints `PUT /v1/files` and `POST /v1/links`. Teams and keys are only created in the administration page; the CLI offers read-only `sag team list` / `sag team keys` diagnostics and `sag team admin-password set` for the administrator password.
 - **Table and formula search** indexes Markdown and HTML tables by complete rows with their headers, and table citations highlight the cited row. Multiline formulas stay intact, and the reader renders `align`, `equation` and similar blocks. Markdown and HTML indexes are rebuilt in the background after upgrading.
 - **Agent chat search** opens the reply from the same turn when a search matches an imported question.
