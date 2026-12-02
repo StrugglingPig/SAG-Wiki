@@ -7,10 +7,11 @@ description: "按版本查看主要功能与改进。"
 
 按版本记录主要变化，详细操作见对应功能文档。安装包见[下载安装](/zh/docs/installation)。
 
-<span data-docs-changelog-sha="90b56d1c3196645d9a5038a65d623ecf03b9193e0373fbfe1d0e825acce34999" aria-hidden="true" />
+<span data-docs-changelog-sha="794ca36de629fd06f9b681593445271eefdc2e6dad624ea6757cdbf0e680e2d3" aria-hidden="true" />
 
 ## 0.4.7
 
+- **团队知识库**：SAG Wiki 可作为云托管的多 Agent 知识库使用。管理员在 `/admin` 创建团队，服务端自动生成 UUID 并建立团队工作目录；一个团队可创建多个授权 Key，分别授予读取、写入、删除权限，作用域固定为该团队目录。Agent 通过 MCP 的 `write_document`、`ingest_link`、`delete_document`、`list_documents`、`ingest_status` 完成上传、修改、删除和查询，也可用 HTTP `PUT /v1/files`、`POST /v1/links` 写入。团队与 Key 只能在管理后台创建，命令行仅提供 `sag team list` / `sag team keys` 只读诊断和 `sag team admin-password set` 管理员密码引导。
 - **表格与公式检索**：Markdown 和 HTML 表格按完整行索引并保留表头，点击表格引用可高亮对应行；多行公式保持完整，阅读器支持 `align`、`equation` 等公式块。升级后会在后台重建 Markdown 和 HTML 索引。
 - **Agent 聊天记录搜索**：命中导入的提问时，直接定位到同一轮的回答。
 - **添加文件夹时切换磁盘**：新增位置菜单，可快速跳到常用目录和本机各磁盘，路径栏支持直接粘贴路径。

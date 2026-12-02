@@ -184,6 +184,21 @@ Create and show a key with `sag api key create --name "Application A"`. List or 
 
 Local and LAN applications can call fast or deep search, browse folders and choose multiple directories by their absolute server paths. The CLI's existing search syntax remains unchanged. See the [API overview](/en/docs/api-guide#start-the-service) for setup and [API reference](/en/docs/api) for endpoints.
 
+## Teams and scoped keys
+
+`sag team` only reports state; teams and scoped keys must be created in the administration page at `/admin`.
+
+```sh
+sag team list
+sag team list --json
+sag team keys <team-id>
+sag team keys <team-id> --json
+sag team admin-password status
+sag team admin-password set
+```
+
+`sag team admin-password set` sets the administrator password for the administration page on this machine. It asks twice and needs at least 10 characters; changing it invalidates every existing administration session. The team list shows the team ID, name, working directory and status, and the key list shows only the prefix plus the read, write and delete grants, never the full key.
+
 ## Installation locations and upgrades
 
 | Component | User-level location |

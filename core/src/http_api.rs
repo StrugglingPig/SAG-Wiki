@@ -3,6 +3,7 @@ use crate::{
     sag_mcp::SagTools,
     service::Service,
     store::{self, Store},
+    teams::Control,
 };
 use anyhow::{bail, Context, Result};
 use http_body_util::{combinators::BoxBody, BodyExt, Full, Limited};
@@ -32,8 +33,10 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 mod access;
-use access::KeyScope;
+use access::{Authenticated, KeyScope};
+mod admin;
 mod mcp;
+mod teams;
 mod web;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -94,6 +97,13 @@ pub struct ApiService {
     running: Mutex<Option<Running>>,
     last_error: Mutex<Option<String>>,
     gate: tokio::sync::Mutex<()>,
+    /// Team control plane used to authenticate Team keys.
+    pub(crate) teams: std::sync::Arc<Control>,
+    /// In-flight request cancellation per Team key, so a revoked key stops
+    /// working immediately instead of at the next authentication.
+    team_cancels: Mutex<std::collections::HashMap<String, CancellationToken>>,
+    /// Login throttling for the administrator password.
+    admin_throttle: admin::AdminThrottle,
 }
 pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(path.parent().context("缺少配置目录")?)?;
@@ -190,6 +200,11 @@ fn status_value(
 }
 impl ApiService {
     pub fn open(data: &Path) -> Result<Arc<Self>> {
+        let teams = Control::open(data)?;
+        Self::open_with(data, teams)
+    }
+
+    pub fn open_with(data: &Path, teams: std::sync::Arc<Control>) -> Result<Arc<Self>> {
         let config = load(data)?;
         validate_address(&config.host, config.port)?;
         Ok(Arc::new(Self {
@@ -198,7 +213,35 @@ impl ApiService {
             running: Mutex::new(None),
             last_error: Mutex::new(None),
             gate: tokio::sync::Mutex::new(()),
+            teams,
+            team_cancels: Mutex::new(std::collections::HashMap::new()),
+            admin_throttle: admin::AdminThrottle::default(),
         }))
+    }
+
+    pub(crate) fn admin_locked(&self, ip: std::net::IpAddr) -> bool {
+        self.admin_throttle.locked(ip)
+    }
+    pub(crate) fn admin_failed(&self, ip: std::net::IpAddr) {
+        self.admin_throttle.failed(ip)
+    }
+    pub(crate) fn admin_succeeded(&self, ip: std::net::IpAddr) {
+        self.admin_throttle.succeeded(ip)
+    }
+
+    /// Cancel every in-flight request that belongs to one Team key.
+    pub(crate) fn cancel_team_key(&self, key_id: &str) {
+        if let Some(token) = self.team_cancels.lock().unwrap().remove(key_id) {
+            token.cancel();
+        }
+    }
+
+    fn team_cancel(&self, key_id: &str) -> CancellationToken {
+        let mut cancels = self.team_cancels.lock().unwrap();
+        cancels
+            .entry(key_id.to_owned())
+            .or_insert_with(CancellationToken::new)
+            .clone()
     }
     fn save(&self, config: Config) -> Result<()> {
         write_private(
@@ -495,7 +538,7 @@ impl ApiService {
         self.save(c)?;
         Ok(result)
     }
-    fn authenticate(&self, request: &Request<Incoming>) -> Option<(KeyScope, CancellationToken, CancellationToken)> {
+    fn authenticate(&self, request: &Request<Incoming>) -> Option<Authenticated> {
         let header = request
             .headers()
             .get(hyper::header::AUTHORIZATION)?
@@ -506,13 +549,43 @@ impl ApiService {
             return None;
         }
         let digest = Sha256::digest(secret.as_bytes());
-        let c = self.config.lock().unwrap();
-        if !c.enabled { return None; }
-        c
-            .keys
-            .iter()
-            .find(|k| bool::from(k.digest.ct_eq(digest.as_slice())))
-            .map(|k| (k.scope.clone(), k.cancel.clone(), c.api_cancel.clone()))
+        let (enabled, api_cancel, legacy) = {
+            let c = self.config.lock().unwrap();
+            (
+                c.enabled,
+                c.api_cancel.clone(),
+                c.keys
+                    .iter()
+                    .find(|k| bool::from(k.digest.ct_eq(digest.as_slice())))
+                    .map(|k| (k.scope.clone(), k.cancel.clone())),
+            )
+        };
+        if !enabled { return None; }
+        // A Team key is bound to one Team directory and carries an explicit
+        // permission set; a legacy key stays read-only over the whole library.
+        if let Ok(Some(session)) = self.teams.authenticate(secret) {
+            let scope = KeyScope::team(&session.root).ok()?;
+            let key_cancel = self.team_cancel(&session.key_id);
+            return Some(Authenticated {
+                scope,
+                team: Some(access::TeamAccess {
+                    team_id: session.team_id,
+                    team_name: session.team_name,
+                    root: session.root,
+                    key_id: session.key_id,
+                    key_name: session.key_name,
+                    permissions: session.permissions,
+                }),
+                key_cancel,
+                api_cancel,
+            });
+        }
+        legacy.map(|(scope, key_cancel)| Authenticated {
+            scope,
+            team: None,
+            key_cancel,
+            api_cancel,
+        })
     }
 }
 fn key_metadata(k: &Key) -> Value {
@@ -623,11 +696,14 @@ async fn handle_http(
 ) -> HttpResponse {
     let started = Instant::now();
     let id = uuid::Uuid::new_v4().to_string();
+    if admin::owns(request.uri().path()) {
+        return admin::handle(request, service.upgrade(), &api, local, &id).await;
+    }
     if web::owns(request.uri().path()) {
         return web::handle(request, service, &api, stop, disconnected, local, &id).await;
     }
     let is_mcp = request.uri().path() == "/mcp";
-    let Some((access, key, api_enabled)) = api.authenticate(&request) else {
+    let Some(authenticated) = api.authenticate(&request) else {
         let mut response = ApiError::unauthorized().response(&id);
         if is_mcp {
             response.headers_mut().insert(hyper::header::WWW_AUTHENTICATE, hyper::header::HeaderValue::from_static("Bearer"));
@@ -639,18 +715,20 @@ async fn handle_http(
     };
     let cancel = CancellationToken::new();
     let _guard = cancel.clone().drop_guard();
+    let key_cancel = authenticated.key_cancel.clone();
+    let api_cancel = authenticated.api_cancel.clone();
     let operation = async {
         if is_mcp {
             request.headers_mut().remove(hyper::header::AUTHORIZATION);
-            mcp::handle(request, service, access, cancel.clone(), started, &id, local).await
+            mcp::handle(request, service, authenticated, cancel.clone(), started, &id, local).await
         } else {
-            dispatch(request, service, access, cancel.clone(), started, &id).await.map(|value| response(StatusCode::OK, value))
+            dispatch(request, service, authenticated, cancel.clone(), started, &id).await.map(|value| response(StatusCode::OK, value))
         }
     };
     let result = tokio::select! {
         biased;
-        _=key.cancelled()=>Err(ApiError::unauthorized()),
-        _=api_enabled.cancelled()=>Err(ApiError::stopped()),
+        _=key_cancel.cancelled()=>Err(ApiError::unauthorized()),
+        _=api_cancel.cancelled()=>Err(ApiError::stopped()),
         _=stop.cancelled()=>Err(ApiError::stopped()),
         _=disconnected.cancelled()=>Err(ApiError::new(StatusCode::REQUEST_TIMEOUT,"request_cancelled","调用方已断开")),
         result=operation=>result,
@@ -682,12 +760,21 @@ fn limit() -> usize {
 async fn dispatch(
     request: Request<Incoming>,
     service: Arc<Service>,
-    access: KeyScope,
+    authenticated: Authenticated,
     cancel: CancellationToken,
     started: Instant,
     id: &str,
 ) -> std::result::Result<Value, ApiError> {
     let path = request.uri().path();
+    // Team ingestion routes have their own method rules.
+    if path.starts_with("/v1/files")
+        || path.starts_with("/v1/links")
+        || path.starts_with("/v1/ingest/")
+        || path.starts_with("/v1/documents")
+    {
+        return teams::dispatch(request, service, authenticated, started).await;
+    }
+    let access = authenticated.scope.clone();
     let expected = match path {
         "/v1/search" => hyper::Method::POST,
         "/v1/folders" | "/v1/status" => hyper::Method::GET,
@@ -708,15 +795,31 @@ async fn dispatch(
     }
     match path {
         "/v1/status" => {
+            authenticated.require_read()?;
             let c = service.api.config.lock().unwrap().clone();
             let store = service.store.clone();
             let roots = tokio::task::spawn_blocking(move || access.status_roots(&store))
                 .await.map_err(ApiError::internal)??;
-            Ok(
-                json!({"version":sag_protocol::BUILD_VERSION,"api":{"enabled":c.enabled,"running":true},"decision_configured":service.cli.status().map_err(ApiError::internal)?.jev_configured,"roots":roots}),
-            )
+            let mut value = json!({"version":sag_protocol::BUILD_VERSION,"api":{"enabled":c.enabled,"running":true},"decision_configured":service.cli.status().map_err(ApiError::internal)?.jev_configured,"roots":roots});
+            if let Some(team) = &authenticated.team {
+                value["team"] = json!({
+                    "id": team.team_id,
+                    "name": team.team_name,
+                    "root": team.root.to_string_lossy(),
+                    "key_id": team.key_id,
+                    "key_name": team.key_name,
+                    "permissions": {
+                        "read": team.permissions.can_read(),
+                        "write": team.permissions.can_write(),
+                        "delete": team.permissions.can_delete(),
+                    },
+                    "document_count": crate::teams::document_count(&service.store, &team.root),
+                });
+            }
+            Ok(value)
         }
         "/v1/folders" => {
+            authenticated.require_read()?;
             let url = reqwest::Url::parse(&format!("http://localhost{}", request.uri()))
                 .map_err(ApiError::bad)?;
             let mut path = None;
@@ -732,6 +835,7 @@ async fn dispatch(
                 .map_err(ApiError::internal)?
         }
         "/v1/search" => {
+            authenticated.require_read()?;
             let content_type = request
                 .headers()
                 .get(hyper::header::CONTENT_TYPE)

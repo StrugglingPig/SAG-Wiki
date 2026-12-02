@@ -27,6 +27,8 @@ src-tauri/bin/
 
 core/target/
 
+.codegraph/
+
 protocol/target/
 client/target/
 

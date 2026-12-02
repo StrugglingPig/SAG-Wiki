@@ -1,6 +1,6 @@
 ---
 name: sag
-description: Use the standalone SAG CLI for setup, search, indexed folders, ignore rules, Markdown sharing, API Key folder permissions, and MCP configuration.
+description: Use the standalone SAG CLI for setup, search, indexed folders, ignore rules, Markdown sharing, API Key folder permissions, team knowledge bases and MCP configuration.
 ---
 
 Run the installed `sag` command from the project directory, not this Skill directory. Use `sag status` for service and configuration diagnostics, `sag list` for registered directories, and `sag check` for directory coverage and index readiness.
@@ -9,7 +9,7 @@ Run the installed `sag` command from the project directory, not this Skill direc
 
 For installation requests or a missing `sag` command, follow [first-use setup](references/setup.md#first-use-setup). Install the standalone CLI through `npm install -g @zleap-ai/sag`; SAG Wiki desktop is optional. Reuse an existing CLI and configuration.
 
-For installation requests, retrieve this entry and its three linked references from the source URL supplied by the user, then install them for the current agent. A local `/sag-wiki.md` entry is served by the running SAG Wiki service; save it as `SKILL.md` and resolve `references/` against the same local URL. Reuse the installed CLI and its configuration. When no source is supplied, use the [canonical GitHub SKILL.md](https://github.com/Zleap-AI/SAG-Wiki/blob/main/cli/skills/sag/SKILL.md) and [its source folder](https://github.com/Zleap-AI/SAG-Wiki/tree/main/cli/skills/sag).
+For installation requests, retrieve this entry and its four linked references from the source URL supplied by the user, then install them for the current agent. A local `/sag-wiki.md` entry is served by the running SAG Wiki service; save it as `SKILL.md` and resolve `references/` against the same local URL. Reuse the installed CLI and its configuration. When no source is supplied, use the [canonical GitHub SKILL.md](https://github.com/Zleap-AI/SAG-Wiki/blob/main/cli/skills/sag/SKILL.md) and [its source folder](https://github.com/Zleap-AI/SAG-Wiki/tree/main/cli/skills/sag).
 
 ## Search
 
@@ -34,6 +34,7 @@ Each search accepts directories, never file paths: one positional directory, or 
 
 - To share Markdown files or receive a share code, read [sharing and downloading](references/setup.md#sharing-and-downloading). These commands need no search model or existing index. Use the requested files and destination, then report the share code or downloaded path.
 - To limit an API Key to project folders or export its MCP configuration, read [API Key scopes and MCP configuration](references/setup.md#api-key-scopes-and-mcp-configuration).
+- To upload, update, delete or list documents inside a team's working directory with MCP, read [Team knowledge base](references/teams.md).
 - For search options, `-E` / `-F` matching, output formats, limits and exit codes, read [parameters](references/parameters.md).
 - To create or change `.sagignore`, handle `.gitignore` precedence or restore ignored files, read [ignore rules](references/ignores.md).
 - For `status`, `list`, `check`, `add`, `remove`, `config`, `service`, `install` or `uninstall`, read [setup](references/setup.md). Respect existing access and exclusion choices.

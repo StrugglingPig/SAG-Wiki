@@ -77,6 +77,30 @@ sag api mcp config --address http://192.168.1.10:24681/mcp --key-id KEY_ID
 
 返回的 `folders` 列表包含每个文件夹的名称 `name` 和完整路径 `path`。可以把返回的路径填入 `search` 的 `paths` 来缩小搜索范围。两个工具都只读取知识库，不能添加目录或修改文件。
 
+### 团队写入工具
+
+使用团队 Key 时，MCP 在上述工具之外还会按权限提供写入与删除工具。完整说明见 [团队知识库](/zh/docs/team-knowledge)。
+
+| 工具 | 所需权限 | 说明 |
+| --- | --- | --- |
+| `list_documents` | 读取 | 列出团队工作目录内的文档，返回相对路径 |
+| `ingest_status` | 读取 | 查询写入或链接任务的状态 |
+| `write_document` | 写入 | 新建或覆盖一个文档 |
+| `ingest_link` | 写入 | 提交公网 URL，抓取后转成文档入库 |
+| `delete_document` | 删除 | 删除团队内的一个文档 |
+
+`write_document` 的参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `path` | 必填。团队工作目录内的相对路径，例如 `projects/agent-a/report.md`。 |
+| `content` | UTF-8 文本内容。 |
+| `content_base64` | Base64 编码的字节内容，用于二进制文档，单次上限 4 MiB。 |
+| `if_match` | 可选。只在当前版本号一致时覆盖。 |
+| `if_none_match` | 可选。设为 `true` 时只允许新建。 |
+
+写入和链接抓取都返回任务 ID，用 `ingest_status` 轮询到 `ready` 后再检索新内容。
+
 ## 常见问题
 
 | 现象 | 检查方法 |

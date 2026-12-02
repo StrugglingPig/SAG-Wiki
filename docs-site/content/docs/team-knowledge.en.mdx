@@ -1,0 +1,149 @@
+---
+title: "Team knowledge base"
+description: "Give multiple agents a team working directory, scoped keys, and MCP tools to upload, update, delete and query knowledge."
+---
+
+A team knowledge base turns SAG Wiki into a cloud-hosted agent knowledge base: an administrator creates teams on **/admin**, every team gets its own working directory and a set of scoped keys, and each agent uses its own key to upload, update, delete and query documents over MCP.
+
+## Building blocks
+
+| Concept | Description |
+| --- | --- |
+| Team | The permission and directory boundary. The server generates the team ID as a UUID and the working directory defaults to `<SAG_DATA_DIR>/teams/<team.id>`. Set `SAG_TEAM_BASE_DIR` to relocate every team directory. |
+| Team key | The agent identity. A team can hold several keys, and each key grants read, write and delete independently inside that team's working directory. |
+| Ingestion job | Every upload or link fetch creates a job with an ID that the agent polls through `ingest_status`. |
+
+Teams and keys can **only** be created in the administration page. Neither the CLI nor MCP exposes a creation endpoint.
+
+## Prepare the administrator password
+
+The administration page uses its own administrator password, independent from the web access code. Run this on the machine that hosts SAG Wiki:
+
+```sh
+sag team admin-password set
+```
+
+Type the password twice; it needs at least 10 characters. Check whether one is configured:
+
+```sh
+sag team admin-password status
+```
+
+## Create a team and its keys
+
+1. Open the `/admin` address of the SAG Wiki web service, for example `http://127.0.0.1:24681/admin`.
+2. Sign in with the administrator password.
+3. Enter a team name and click **Create Team**. The server generates the UUID, creates the working directory and registers it as a knowledge-base root, so every existing and future file inside it is indexed automatically.
+4. Click **Create Key** under the team, name the key and pick its permissions:
+
+   | Permission | Capability |
+   | --- | --- |
+   | Read | Search, browse folders, list documents, read ingestion job status |
+   | Write | Upload or replace files, submit links, refresh links |
+   | Delete | Delete files and link documents |
+
+5. The full key is shown once — copy it immediately. The page also prints an MCP configuration that you can import into a client as is.
+
+Give different agents different keys so that each one can be revoked and audited on its own.
+
+## Agent operations over MCP
+
+Import the MCP configuration from the administration page into your agent client. A team key adds the write and delete tools to the existing ones.
+
+| Tool | Permission | Description |
+| --- | --- | --- |
+| `search` | Read | Search source passages inside the team working directory |
+| `folders` | Read | Browse the team working directory |
+| `list_documents` | Read | List documents as paths relative to the team root |
+| `ingest_status` | Read | Read the status of an ingestion job |
+| `write_document` | Write | Create or replace one document |
+| `ingest_link` | Write | Fetch a public URL, convert it and index it |
+| `delete_document` | Delete | Delete one document from the team |
+
+### Writing a document
+
+The path identifies the document, so reuse the same path when updating:
+
+```json
+{
+  "name": "write_document",
+  "arguments": {
+    "path": "projects/agent-a/report.md",
+    "content": "# Quarterly report\n\nThe knowledge base migration is done.\n"
+  }
+}
+```
+
+Use `content_base64` for binary documents; MCP accepts up to 4 MiB per call, so upload larger files with HTTP `PUT /v1/files`. Pass `if_match` with the expected current revision for a safe compare-and-swap update, or `if_none_match: true` to create only.
+
+The call returns a job ID. Poll it until it reports `ready` before searching for the new content:
+
+```json
+{
+  "name": "ingest_status",
+  "arguments": { "job_id": "…" }
+}
+```
+
+Job states are `queued`, `writing` and `indexing`, then `ready`, `unchanged`, `conflict`, `failed` or `stale`. Writing the same content again returns `unchanged` and does not rebuild the index.
+
+### Submitting a link
+
+```json
+{
+  "name": "ingest_link",
+  "arguments": {
+    "path": "ai/rag/reference.md",
+    "url": "https://example.com/docs/architecture"
+  }
+}
+```
+
+Only `http` and `https` are accepted; private, loopback and cloud metadata addresses are rejected and a single link is capped at 100 MB. A failed fetch keeps the previous version and reports the job as `failed`. The source metadata is stored on the server, so `POST /v1/links/refresh` can fetch it again and reports `unchanged` when nothing changed.
+
+### Deleting a document
+
+```json
+{
+  "name": "delete_document",
+  "arguments": { "path": "projects/agent-a/report.md" }
+}
+```
+
+Deleting a document also removes it from the index, so it no longer appears in search results.
+
+## Permissions and isolation
+
+- A key cannot reach another team's directory and cannot override its own team through request parameters.
+- Submitted paths must be relative to the team working directory. Absolute paths, `..`, drive letters, reserved device names and control characters are rejected, and symbolic links cannot be used to escape.
+- Disabling or deleting a key makes its requests fail with `401` immediately and cancels the jobs it started; enabling it again restores access.
+- Team and key creation, disabling, enabling and deletion, plus every write, delete and link operation, are recorded in the audit log and visible in the administration page.
+
+## CLI diagnostics
+
+The CLI only reports state; it never creates teams or keys:
+
+```sh
+sag team list
+sag team list --json
+sag team keys <team-id>
+sag team keys <team-id> --json
+```
+
+## Deployment notes
+
+```text
+Caddy / Nginx
+  ├── /admin  →  administrators
+  ├── /mcp    →  agents (team key)
+  └── /v1/*   →  agents (team key)
+        ↓
+SAG service 127.0.0.1:24681
+  ├── control.sqlite    teams, keys, jobs, audit
+  ├── sag.sqlite        documents and index
+  └── teams/<team.id>   team working directories
+```
+
+- Bind SAG to `127.0.0.1` and let the reverse proxy terminate TLS.
+- Expose only `/mcp` and `/v1/*` to agents; put `/admin` behind an IP allowlist or a VPN as well.
+- Back up `control.sqlite`, `sag.sqlite` and the team working directories regularly.

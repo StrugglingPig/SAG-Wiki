@@ -101,6 +101,10 @@ Use the returned absolute paths in the search request's `paths` array to select 
 
 With no valid key, the API keeps listening and HTTP requests return `401 Unauthorized`. Revoking the last key does not stop the API. Management happens through the local CLI or desktop settings, with no management endpoints over HTTP.
 
+## Team knowledge base
+
+SAG Wiki can run as a cloud-hosted knowledge base for several agents: an administrator creates teams at `/admin`, every team gets its own working directory and scoped keys, and the agents upload, update, delete and query documents over MCP. See [Team knowledge base](/en/docs/team-knowledge).
+
 ## Background operation and desktop settings
 
 Closing the terminal leaves the service running. **Settings → Remote services** shows local and LAN API and MCP addresses only while the API is running. Copy an API address or the corresponding MCP configuration there. A green status dot indicates that the service is running. **API documentation**, next to the page title, opens the reference page.

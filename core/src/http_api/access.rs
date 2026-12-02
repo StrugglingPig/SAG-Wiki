@@ -2,10 +2,11 @@
 use super::{directory, scopes, ApiError, Store};
 use anyhow::{bail, Result};
 use hyper::StatusCode;
-use sag_protocol::ApiScope;
+use sag_protocol::{teams::Permissions, ApiScope};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
+use tokio_util::sync::CancellationToken;
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -78,6 +79,18 @@ impl KeyScope {
                 Ok(Self::Folders { directories })
             }
         }
+    }
+
+    /// A Team key is scoped to exactly one Team working directory.
+    pub(super) fn team(root: &Path) -> Result<Self> {
+        let canonical = root.canonicalize()?;
+        let text = crate::store::path_text(&canonical)?;
+        Ok(Self::Folders {
+            directories: vec![DirectoryGrant {
+                path: text.clone(),
+                canonical: text,
+            }],
+        })
     }
 
     pub(super) fn public(&self) -> ApiScope {
@@ -271,5 +284,85 @@ impl KeyScope {
                 Ok(json!({"path":path,"status":root.status,"indexed_files":count}))
             })
             .collect()
+    }
+}
+
+/// The Team that owns an authenticated request.
+#[derive(Clone, Debug)]
+pub(super) struct TeamAccess {
+    pub team_id: String,
+    pub team_name: String,
+    pub root: std::path::PathBuf,
+    pub key_id: String,
+    pub key_name: String,
+    pub permissions: Permissions,
+}
+
+/// An authenticated caller: either a legacy read-only API key or a Team key.
+#[derive(Clone)]
+pub(super) struct Authenticated {
+    pub scope: KeyScope,
+    pub team: Option<TeamAccess>,
+    pub key_cancel: CancellationToken,
+    pub api_cancel: CancellationToken,
+}
+
+impl Authenticated {
+    /// The Team session, when the caller authenticated with a Team key.
+    pub(super) fn team(&self) -> Result<&TeamAccess, ApiError> {
+        self.team.as_ref().ok_or_else(|| {
+            ApiError::new(
+                StatusCode::FORBIDDEN,
+                "team_required",
+                "此接口需要 Team Key",
+            )
+        })
+    }
+    /// Reading the knowledge base requires the explicit read grant.
+    pub(super) fn require_read(&self) -> Result<(), ApiError> {
+        match &self.team {
+            Some(team) if team.permissions.can_read() => Ok(()),
+            Some(_) => Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "permission_denied",
+                "此 Key 没有读取权限",
+            )),
+            None => Ok(()),
+        }
+    }
+    /// Reading the status of an ingestion job only needs any grant, because a
+    /// writer must be able to follow the job it started.
+    pub(super) fn require_job_status(&self) -> Result<(), ApiError> {
+        match &self.team {
+            Some(team) if team.permissions.effective_read() => Ok(()),
+            Some(_) => Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "permission_denied",
+                "此 Key 没有读取权限",
+            )),
+            None => Ok(()),
+        }
+    }
+    pub(super) fn require_write(&self) -> Result<(), ApiError> {
+        let team = self.team()?;
+        if !team.permissions.can_write() {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "permission_denied",
+                "此 Key 没有写入权限",
+            ));
+        }
+        Ok(())
+    }
+    pub(super) fn require_delete(&self) -> Result<(), ApiError> {
+        let team = self.team()?;
+        if !team.permissions.can_delete() {
+            return Err(ApiError::new(
+                StatusCode::FORBIDDEN,
+                "permission_denied",
+                "此 Key 没有删除权限",
+            ));
+        }
+        Ok(())
     }
 }

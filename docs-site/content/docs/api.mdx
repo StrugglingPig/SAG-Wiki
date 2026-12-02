@@ -183,6 +183,69 @@ curl http://127.0.0.1:24681/v1/status \
 
 决策模型相关字段、配置项和错误码统一使用 `decision` 命名。
 
+## 团队写入接口
+
+团队 Key 除了检索，还可以把文档写入团队工作目录。完整说明见 [团队知识库](/zh/docs/team-knowledge)。以下接口仅对团队 Key 开放，并按 Key 的写入和删除权限校验。
+
+### 上传文件
+
+<ApiEndpoint method="PUT" path="/v1/files" />
+
+查询参数 `path` 为团队工作目录内的相对路径，请求体为文件原始字节，上限 100 MiB。
+
+| 请求头 | 说明 |
+| --- | --- |
+| `If-Match` | 仅当当前版本号一致时覆盖，版本号形如 `sha256:…` |
+| `If-None-Match: *` | 仅允许新建，目标已存在时报错 |
+
+```bash
+curl -X PUT "http://127.0.0.1:24681/v1/files?path=projects/agent-a/report.md" \
+  -H "Authorization: Bearer <TEAM_KEY>" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @report.md
+```
+
+```json
+{
+  "job_id": "…",
+  "logical_path": "projects/agent-a/report.md",
+  "revision": "sha256:…",
+  "status": "ready",
+  "error": null,
+  "changed": true
+}
+```
+
+内容与现有文件相同的重复上传返回 `status: "unchanged"` 且 `changed: false`，不会重建索引。更新必须复用同一路径，路径即文档身份。
+
+### 删除文件
+
+<ApiEndpoint method="DELETE" path="/v1/files" />
+
+查询参数 `path` 为待删除的相对路径，需要删除权限。删除会同时移除索引中的内容。
+
+### 提交链接
+
+<ApiEndpoint method="POST" path="/v1/links" />
+
+```json
+{"path": "ai/rag/reference.md", "url": "https://example.com/docs/architecture"}
+```
+
+只接受 `http` 和 `https`，内网、回环和云元数据地址会被拒绝，单个链接上限 100 MB。`POST /v1/links/refresh` 传入 `{"path": "…"}` 重新抓取，内容未变化时返回 `unchanged`。
+
+### 查询任务状态
+
+<ApiEndpoint method="GET" path="/v1/ingest/jobs/{job_id}" />
+
+返回任务状态：`queued`、`writing`、`indexing`，完成后为 `ready`、`unchanged`、`conflict`、`failed` 或 `stale`。
+
+### 列出文档
+
+<ApiEndpoint method="GET" path="/v1/documents" />
+
+可选查询参数 `path` 用于按相对路径前缀过滤，返回团队内的文档列表。
+
 ## 时限与并发
 
 快速搜索整次请求限时 30 秒，深入检索限时 60 秒，均包含排队与执行。API 与桌面端、CLI 共用现有 20 个耗时任务额度，满额后等待，等待不会重置截止时间。
@@ -206,6 +269,7 @@ JSON 请求体上限为 32 KiB，接收限时 30 秒。搜索 JSON 响应上限�
 | 400 | `invalid_path` | 不是完整目录路径或目录类型不正确 |
 | 401 | `unauthorized` | 缺少、无效或已撤销的 API Key |
 | 403 | `path_not_allowed` | 路径超出知识库或当前 Key 的授权范围 |
+| 403 | `permission_denied` | 团队 Key 缺少该操作所需的读取、写入或删除权限 |
 | 403 | `scope_unavailable` | 授权目录已移除、不可用或符号链接解析后的实际路径改变；请在本机重新设置访问范围 |
 | 404 | `directory_not_found` | 目录不存在或已移除 |
 | 404 | `not_found` | 接口不存在 |

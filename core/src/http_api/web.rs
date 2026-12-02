@@ -43,7 +43,7 @@ pub(super) fn external_origin(value: &str) -> anyhow::Result<String> {
 pub(super) fn owns(path: &str) -> bool {
     matches!(
         path,
-        "/" | "/index.html" | "/favicon.png" | "/web/session" | "/web/operation" | "/web/events" | "/web/upload"
+        "/" | "/index.html" | "/admin" | "/favicon.png" | "/web/session" | "/web/operation" | "/web/events" | "/web/upload"
     ) || path.starts_with("/assets/")
         || path.starts_with("/textfold/")
 }
@@ -128,15 +128,26 @@ async fn route(
             return Err(missing());
         }
         let path = if path == "/" { "/index.html" } else { path };
-        let (_, bytes) = ASSETS
-            .iter()
-            .find(|(route, _)| *route == path)
-            .ok_or_else(missing)?;
-        let bytes = if path == "/index.html" {
+        let bytes = if path == "/admin" {
+            // The administration page reuses the web bundle with its own marker
+            // so that it renders the admin console instead of the library.
+            let (_, bytes) = ASSETS
+                .iter()
+                .find(|(route, _)| *route == "/index.html")
+                .ok_or_else(missing)?;
             let html = std::str::from_utf8(bytes).expect("Vite outputs UTF-8 HTML");
-            Bytes::from(html.replacen("<html ", "<html data-sag-web ", 1))
+            Bytes::from(html.replacen("<html ", "<html data-sag-admin ", 1))
         } else {
-            Bytes::from_static(bytes)
+            let (_, bytes) = ASSETS
+                .iter()
+                .find(|(route, _)| *route == path)
+                .ok_or_else(missing)?;
+            if path == "/index.html" {
+                let html = std::str::from_utf8(bytes).expect("Vite outputs UTF-8 HTML");
+                Bytes::from(html.replacen("<html ", "<html data-sag-web ", 1))
+            } else {
+                Bytes::from_static(bytes)
+            }
         };
         let content_type = match path.rsplit_once('.').map(|(_, ext)| ext) {
             Some("html") => "text/html; charset=utf-8",

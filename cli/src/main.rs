@@ -1,6 +1,7 @@
 use sag_protocol as cli_protocol;
 mod install;
 mod api;
+mod team;
 use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 use sag_protocol::types::{ModelAuthMode, ModelConfig};
@@ -117,6 +118,8 @@ enum CliCommand {
     CancelShare { code: String },
     /// 管理 HTTP API 服务、Key 和自动启动。
     Api { #[command(subcommand)] action: api::ApiCommand },
+    /// 查看 Team 与 Key 状态，并设置管理后台密码。
+    Team { #[command(subcommand)] action: team::TeamCommand },
     Install {
         #[arg(value_parser = ["cli", "claude-code", "codex", "opencode"])]
         target: String,
@@ -304,6 +307,10 @@ fn main() {
         if let Err(error)=api::run(action) { eprintln!("{error:#}");std::process::exit(1); }
         return;
     }
+    if let Some(CliCommand::Team { action }) = &args.command {
+        if let Err(error)=team::run(action) { eprintln!("{error:#}");std::process::exit(1); }
+        return;
+    }
     if let Some(CliCommand::Service { action }) = &args.command {
         let result=run_service(action);
         if let Err(error)=result {eprintln!("{error:#}");std::process::exit(1);}
@@ -434,7 +441,7 @@ fn run(args: Args, interrupted: Arc<Interrupt>) -> Result<i32> {
     let search_path = scopes[0].clone();
     let search_paths = if scopes.len() > 1 { scopes } else { vec![] };
     let (command, path, json, timeout) = match args.command {
-        Some(CliCommand::Install { .. } | CliCommand::Uninstall { .. } | CliCommand::Service{..} | CliCommand::Api{..} | CliCommand::Download{..} | CliCommand::Share{..} | CliCommand::ShareHistory{..} | CliCommand::CancelShare{..}) => unreachable!(),
+        Some(CliCommand::Install { .. } | CliCommand::Uninstall { .. } | CliCommand::Service{..} | CliCommand::Api{..} | CliCommand::Team{..} | CliCommand::Download{..} | CliCommand::Share{..} | CliCommand::ShareHistory{..} | CliCommand::CancelShare{..}) => unreachable!(),
         Some(CliCommand::Status) => (Command::Status, cwd.clone(), false, 10),
         Some(CliCommand::List { json }) => (Command::List, cwd.clone(), json, 10),
         Some(CliCommand::Check { directory, json }) => (

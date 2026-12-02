@@ -72,6 +72,10 @@ pub struct Service {
     enhancement_worker: Mutex<Option<std::thread::JoinHandle<()>>>,
     pub cli: Arc<cli_service::CliService>,
     pub(crate) online_import: crate::online_import::Jobs,
+    /// Team control plane: teams, keys, ingestion bookkeeping and audit trail.
+    pub teams: Arc<crate::teams::Control>,
+    /// Team-scoped writer used by the HTTP and MCP ingestion routes.
+    pub ingestor: Arc<crate::teams::ingest::Ingestor>,
 }
 impl Service {
     fn session_lock(&self, id: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -1416,8 +1420,16 @@ impl Service {
             add_root,
             remove_root,
         )?;
+        let teams = crate::teams::Control::open(&data)?;
+        let ingestor = Arc::new(crate::teams::ingest::Ingestor::new(
+            teams.clone(),
+            store.clone(),
+            tx.clone(),
+        ));
         Ok(Arc::new(Self {
-            api: crate::http_api::ApiService::open(&data)?,
+            api: crate::http_api::ApiService::open_with(&data, teams.clone())?,
+            teams,
+            ingestor,
             requests: Arc::new(tokio::sync::Semaphore::new(20)),
             explorer: Arc::new(explore::Explorer::new(store.clone())),
             store,
@@ -1536,6 +1548,23 @@ impl Service {
         );
         let result = match operation {
             Op::Api { action } => Out::Api(self.api.manage(action, self).await.map_err(error)?),
+            Op::Team { action } => {
+                use sag_protocol::teams::{KeyStatus, TeamAction};
+                // A disabled or revoked Team key must stop working immediately,
+                // including requests that are already in flight.
+                let cancel = match &action {
+                    TeamAction::SetKeyStatus { key_id, status: KeyStatus::Disabled } => {
+                        Some(key_id.clone())
+                    }
+                    TeamAction::RevokeKey { key_id } => Some(key_id.clone()),
+                    _ => None,
+                };
+                let value = crate::teams::act(&self.teams, self, action).map_err(error)?;
+                if let Some(key_id) = cancel {
+                    self.api.cancel_team_key(&key_id);
+                }
+                Out::Api(value)
+            },
             Op::Info => Out::Info(self.info().map_err(error)?),
             Op::Snapshot => Out::Snapshot(sag_protocol::Snapshot {
                 roots: list_roots(self)?,

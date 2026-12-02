@@ -7,10 +7,11 @@ description: "Major features and improvements by version."
 
 Major changes by version. See the feature guides for instructions and the [Installation page](/en/docs/installation) for downloads.
 
-<span data-docs-changelog-sha="e58060971c74ee4450f76840652252d775c9e08f7aa52acd1fed90ea5633bba8" aria-hidden="true" />
+<span data-docs-changelog-sha="ca641997b0c4f9dd35584d53832033fdf6424873de38aa765ba401d588d6d111" aria-hidden="true" />
 
 ## 0.4.7
 
+- **Team knowledge base**: SAG Wiki can now act as a cloud-hosted knowledge base for several agents. An administrator creates teams at `/admin`; the server generates the UUID and the team working directory, and a team can hold several keys that grant read, write and delete independently inside that directory. Agents upload, update, delete and query through the MCP tools `write_document`, `ingest_link`, `delete_document`, `list_documents` and `ingest_status`, or through the HTTP endpoints `PUT /v1/files` and `POST /v1/links`. Teams and keys are only created in the administration page; the CLI offers read-only `sag team list` / `sag team keys` diagnostics and `sag team admin-password set` for the administrator password.
 - **Table and formula search** indexes Markdown and HTML tables by complete rows with their headers, and table citations highlight the cited row. Multiline formulas stay intact, and the reader renders `align`, `equation` and similar blocks. Markdown and HTML indexes are rebuilt in the background after upgrading.
 - **Agent chat search** opens the reply from the same turn when a search matches an imported question.
 - **The Add folder dialog** has a location menu for common folders and every drive on this computer, and the path field accepts pasted paths.

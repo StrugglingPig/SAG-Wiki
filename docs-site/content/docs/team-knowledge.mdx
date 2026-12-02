@@ -1,0 +1,149 @@
+---
+title: "团队知识库"
+description: "为多 Agent 建立团队工作目录、创建授权 Key，并通过 MCP 上传、修改、删除和查询知识。"
+---
+
+团队知识库把 SAG Wiki 变成可云托管的 Agent 知识库：管理员在 **/admin** 创建团队，每个团队有独立的工作目录和多个授权 Key，Agent 使用自己的 Key 通过 MCP 完成上传、修改、删除和查询。
+
+## 组成
+
+| 概念 | 说明 |
+| --- | --- |
+| 团队（Team） | 权限与目录边界。团队 ID 由服务端生成 UUID，工作目录默认为 `<SAG_DATA_DIR>/teams/<team.id>`，也可以用环境变量 `SAG_TEAM_BASE_DIR` 整体改写。 |
+| 团队 Key | Agent 身份。一个团队可以创建多个 Key，每个 Key 独立授权读取、写入、删除三种权限，作用域固定为该团队的工作目录。 |
+| 写入任务 | 每次上传或链接抓取都会生成一个任务，返回任务 ID，Agent 用 `ingest_status` 查询进度。 |
+
+团队和 Key **只能在管理后台创建**，命令行和 MCP 都不提供创建接口。
+
+## 准备管理员密码
+
+管理后台使用独立的管理员密码，与网页访问码相互独立。请在运行 SAG Wiki 的电脑上执行：
+
+```sh
+sag team admin-password set
+```
+
+输入两遍密码后生效，至少 10 个字符。查看是否已配置：
+
+```sh
+sag team admin-password status
+```
+
+## 创建团队与 Key
+
+1. 打开 SAG Wiki 网页服务的 `/admin` 地址，例如 `http://127.0.0.1:24681/admin`。
+2. 输入管理员密码登录。
+3. 输入团队名称，点击 **创建 Team**。服务端生成 UUID 并自动建立工作目录，同时把该目录注册为知识库根目录，目录内的所有现有与新增文件都会自动进入索引。
+4. 在团队下点击 **创建 Key**，填写名称并勾选权限：
+
+   | 权限 | 能力 |
+   | --- | --- |
+   | 读取 | 搜索、浏览目录、列出文档、查询写入任务状态 |
+   | 写入 | 上传或覆盖文件、提交链接、刷新链接 |
+   | 删除 | 删除文件或链接文档 |
+
+5. 完整 Key 只显示一次，请立即复制并保存。页面同时给出可直接导入客户端的 MCP 配置。
+
+同一个团队可以给不同 Agent 发不同的 Key，便于单独撤销和审计。
+
+## Agent 通过 MCP 操作知识
+
+把管理后台给出的 MCP 配置导入 Agent 客户端即可。团队 Key 会在原有工具之外增加写入与删除工具。
+
+| 工具 | 所需权限 | 说明 |
+| --- | --- | --- |
+| `search` | 读取 | 在团队工作目录内搜索原文 |
+| `folders` | 读取 | 浏览团队工作目录 |
+| `list_documents` | 读取 | 列出团队内的文档（相对路径） |
+| `ingest_status` | 读取 | 查询写入或链接任务的状态 |
+| `write_document` | 写入 | 新建或覆盖一个文档 |
+| `ingest_link` | 写入 | 提交公网 URL，抓取后转成文档入库 |
+| `delete_document` | 删除 | 删除团队内的一个文档 |
+
+### 写入文档
+
+路径是文档的身份，更新时复用同一路径：
+
+```json
+{
+  "name": "write_document",
+  "arguments": {
+    "path": "projects/agent-a/report.md",
+    "content": "# 季度报告\n\n本季度完成了知识库改造。\n"
+  }
+}
+```
+
+二进制文档用 `content_base64` 传入，MCP 单次上限 4 MiB，更大的文件改用 HTTP `PUT /v1/files`。需要并发安全更新时传入 `if_match`（期望的当前版本号），需要只允许新建时传入 `if_none_match: true`。
+
+写入返回任务 ID，轮询到 `ready` 后再检索新内容：
+
+```json
+{
+  "name": "ingest_status",
+  "arguments": { "job_id": "…" }
+}
+```
+
+任务状态为 `queued`、`writing`、`indexing`，完成后为 `ready`、`unchanged`、`conflict`、`failed` 或 `stale`。内容相同的重复写入返回 `unchanged`，不会重建索引。
+
+### 提交链接
+
+```json
+{
+  "name": "ingest_link",
+  "arguments": {
+    "path": "ai/rag/reference.md",
+    "url": "https://example.com/docs/architecture"
+  }
+}
+```
+
+只接受 `http` 和 `https`，内网、回环和云元数据地址会被拒绝，单个链接最大 100 MB。抓取失败时保留上一版内容，任务状态为 `failed`；来源信息保存在服务端，可通过 `POST /v1/links/refresh` 重新抓取，内容未变化时返回 `unchanged`。
+
+### 删除文档
+
+```json
+{
+  "name": "delete_document",
+  "arguments": { "path": "projects/agent-a/report.md" }
+}
+```
+
+删除会同时移除索引中的内容，删除后该文件不再出现在检索结果中。
+
+## 权限与隔离
+
+- Key 不能访问其他团队的目录，也不能通过请求参数覆盖所属团队。
+- 提交的路径必须是团队工作目录内的相对路径；绝对路径、`..`、盘符、保留设备名和控制字符一律拒绝，符号链接不能用于越权。
+- 停用或删除 Key 后，其请求立即返回 `401`，正在执行的任务同时取消；重新启用后恢复使用。
+- 团队与 Key 的创建、停用、启用、删除，以及全部写入、删除和链接操作都写入审计记录，可在管理后台查看。
+
+## 命令行诊断
+
+命令行只做只读诊断，不创建团队或 Key：
+
+```sh
+sag team list
+sag team list --json
+sag team keys <team-id>
+sag team keys <team-id> --json
+```
+
+## 部署建议
+
+```text
+Caddy / Nginx
+  ├── /admin  →  管理员
+  ├── /mcp    →  Agent（团队 Key）
+  └── /v1/*   →  Agent（团队 Key）
+        ↓
+SAG service 127.0.0.1:24681
+  ├── control.sqlite    团队、Key、任务、审计
+  ├── sag.sqlite        文档、索引
+  └── teams/<team.id>   团队工作目录
+```
+
+- SAG 绑定 `127.0.0.1`，由反向代理负责 TLS。
+- 只对 Agent 暴露 `/mcp` 和 `/v1/*`；`/admin` 建议再加一层 IP 白名单或 VPN。
+- 定期备份 `control.sqlite`、`sag.sqlite` 和团队工作目录。

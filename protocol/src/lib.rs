@@ -2,6 +2,7 @@ pub mod about_links;
 pub mod agent_artifacts;
 pub mod chat_import;
 pub mod online_import;
+pub mod teams;
 pub use chat_import::*;
 pub mod runtime;
 pub mod locales;
@@ -284,6 +285,7 @@ pub struct EventEnvelope {
 pub enum Operation {
     Api { action: ApiAction },
     OnlineImport { action: online_import::Action },
+    Team { action: teams::TeamAction },
     AgentArtifacts { action: agent_artifacts::Action },
     DoclingStatus,
     InstallDocling,

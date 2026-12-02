@@ -183,6 +183,21 @@ sag cancel-share SAG-ABCDEFGH
 
 本机和局域网程序可通过 API 选择快速或深入检索、浏览文件夹，并按服务端完整路径指定多个目录。CLI 原有搜索用法保持不变。开启与自启操作见 [API 说明](/zh/docs/api-guide#开启服务)，接口参数见 [API 文档](/zh/docs/api)。
 
+## 团队与授权 Key
+
+`sag team` 只做只读诊断，团队和授权 Key 必须在管理后台 `/admin` 创建。
+
+```sh
+sag team list
+sag team list --json
+sag team keys <team-id>
+sag team keys <team-id> --json
+sag team admin-password status
+sag team admin-password set
+```
+
+`sag team admin-password set` 在本机设置管理后台的管理员密码，需要输入两遍，至少 10 个字符；设置后所有管理后台会话都会失效，需要重新登录。团队列表显示团队 ID、名称、工作目录和状态，Key 列表只显示前缀和读、写、删三种权限，不显示完整 Key。
+
 ## 安装位置与升级
 
 | 对象 | 用户级位置 |

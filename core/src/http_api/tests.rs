@@ -952,3 +952,350 @@ async fn scoped_creation_uses_an_operation_old_services_cannot_accept_as_global(
     let action: ApiAction=serde_json::from_value(json!({"action":"create_scoped_key","name":"project","paths":["/indexed"]})).unwrap();
     assert!(serde_json::from_value::<LegacyAction>(serde_json::to_value(action).unwrap()).is_err());
 }
+
+// ---------------------------------------------------------------- team plane
+
+impl Fixture {
+    /// Create a Team with its working directory and register it as a root.
+    async fn team(&self, name: &str) -> crate::teams::Team {
+        let base = self.dir.path().join("teams");
+        std::fs::create_dir_all(&base).unwrap();
+        let team = self.service.teams.create_team(name, &base).unwrap();
+        crate::indexer::add_root(&self.service.store, &self.service.scan, &team.root).unwrap();
+        team
+    }
+    async fn team_key(
+        &self,
+        team: &crate::teams::Team,
+        name: &str,
+        permissions: sag_protocol::teams::Permissions,
+    ) -> String {
+        self.service
+            .teams
+            .create_key(&team.id, name, permissions)
+            .unwrap()
+            .1
+    }
+    async fn put(
+        &self,
+        key: &str,
+        path: &str,
+        body: &str,
+    ) -> reqwest::Response {
+        reqwest::Client::new()
+            .put(format!("{}/v1/files", f_url(self)))
+            .query(&[("path", path)])
+            .bearer_auth(key)
+            .header("content-type", "application/octet-stream")
+            .body(body.to_owned())
+            .send()
+            .await
+            .unwrap()
+    }
+    async fn delete(&self, key: &str, path: &str) -> reqwest::Response {
+        reqwest::Client::new()
+            .delete(format!("{}/v1/files", f_url(self)))
+            .query(&[("path", path)])
+            .bearer_auth(key)
+            .send()
+            .await
+            .unwrap()
+    }
+    async fn team_search(&self, key: &str, query: &str) -> Value {
+        reqwest::Client::new()
+            .post(format!("{}/v1/search", f_url(self)))
+            .bearer_auth(key)
+            .json(&json!({"query":query,"mode":"fast"}))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap()
+    }
+}
+
+fn f_url(f: &Fixture) -> String {
+    f.url.clone()
+}
+
+fn permissions(read: bool, write: bool, delete: bool) -> sag_protocol::teams::Permissions {
+    sag_protocol::teams::Permissions { read, write, delete }
+}
+
+#[tokio::test]
+async fn team_key_uploads_indexes_and_searches_the_new_document() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f
+        .team_key(&team, "agent", permissions(true, true, true))
+        .await;
+    let response = f.put(&key, "projects/agent-a/report.md", "# 报告\n\nteamneedle 内容\n").await;
+    assert_eq!(response.status(), 200);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["status"], "ready");
+    assert!(body["revision"].as_str().unwrap().starts_with("sha256:"));
+
+    let status: Value = reqwest::Client::new()
+        .get(format!("{}/v1/status", f.url))
+        .bearer_auth(&key)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(status["team"]["id"], team.id);
+    assert_eq!(status["team"]["permissions"]["write"], true);
+
+    let found = f.team_search(&key, "teamneedle").await;
+    let text = serde_json::to_string(&found).unwrap();
+    assert!(text.contains("report.md"), "search must return the new document: {text}");
+}
+
+#[tokio::test]
+async fn repeating_the_same_content_reports_unchanged() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f.team_key(&team, "agent", permissions(true, true, true)).await;
+    let body = "# 报告\n\nteamneedle 内容\n";
+    let first: Value = f.put(&key, "a.md", body).await.json().await.unwrap();
+    assert_eq!(first["status"], "ready");
+    let second: Value = f.put(&key, "a.md", body).await.json().await.unwrap();
+    assert_eq!(second["status"], "unchanged");
+    assert_eq!(second["changed"], false);
+}
+
+#[tokio::test]
+async fn deleting_a_document_removes_it_from_the_index() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f.team_key(&team, "agent", permissions(true, true, true)).await;
+    f.put(&key, "gone.md", "# 标题\n\nremoveme 内容\n").await;
+    let response = f.delete(&key, "gone.md").await;
+    assert_eq!(response.status(), 200);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["status"], "ready");
+    let found = f.team_search(&key, "removeme").await;
+    let text = serde_json::to_string(&found).unwrap();
+    assert!(!text.contains("gone.md"), "deleted document must not be searchable: {text}");
+}
+
+#[tokio::test]
+async fn team_permissions_gate_writes_and_deletes() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let reader = f.team_key(&team, "reader", permissions(true, false, false)).await;
+    let writer = f.team_key(&team, "writer", permissions(false, true, false)).await;
+    let remover = f.team_key(&team, "remover", permissions(false, false, true)).await;
+
+    assert_eq!(f.put(&reader, "a.md", "x").await.status(), 403);
+    assert_eq!(f.delete(&reader, "a.md").await.status(), 403);
+    assert_eq!(f.put(&writer, "a.md", "# x\n\nwriterneedle\n").await.status(), 200);
+    assert_eq!(f.delete(&writer, "a.md").await.status(), 403);
+    // A writer may follow its own job but cannot browse the knowledge base.
+    let searched = f.team_search(&writer, "writerneedle").await;
+    assert_eq!(searched["error"]["code"], "permission_denied");
+    let status = f.get("/v1/status", &writer).await;
+    assert_eq!(status.status(), 403);
+    assert_eq!(f.delete(&remover, "a.md").await.status(), 200);
+}
+
+#[tokio::test]
+async fn team_keys_cannot_write_outside_their_working_directory() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f.team_key(&team, "agent", permissions(true, true, true)).await;
+    for path in ["../escape.md", "/etc/passwd", "a/../../escape.md", "C:\\escape.md"] {
+        let response = f.put(&key, path, "x").await;
+        assert_eq!(response.status(), 400, "path {path} must be rejected");
+    }
+    // The Team key can only reach its own Team.
+    let other = f.team("另一个团队").await;
+    let other_key = f.team_key(&other, "agent", permissions(true, true, true)).await;
+    let body: Value = f.team_search(&other_key, "writerneedle").await;
+    let results = body["results"].as_array().unwrap();
+    assert!(
+        results.is_empty(),
+        "another Team must not see this Team's documents: {body}"
+    );
+}
+
+#[tokio::test]
+async fn disabled_team_keys_are_rejected_immediately() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f.team_key(&team, "agent", permissions(true, true, true)).await;
+    assert_eq!(f.get("/v1/status", &key).await.status(), 200);
+    let listed = f.service.teams.list_keys(&team.id).unwrap();
+    f.service
+        .teams
+        .set_key_status(&listed[0].id, sag_protocol::teams::KeyStatus::Disabled)
+        .unwrap();
+    f.service.api.cancel_team_key(&listed[0].id);
+    assert_eq!(f.get("/v1/status", &key).await.status(), 401);
+}
+
+#[tokio::test]
+async fn mcp_exposes_the_team_tools_that_the_permissions_allow() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let reader = f.team_key(&team, "reader", permissions(true, false, false)).await;
+    let writer = f.team_key(&team, "writer", permissions(true, true, false)).await;
+    let remover = f.team_key(&team, "remover", permissions(true, true, true)).await;
+
+    let mcp_url = f.url.clone();
+    let tools = |token: String| {
+        let mcp_url = mcp_url.clone();
+        async move {
+        let client = reqwest::Client::new();
+        let post = || {
+            client
+                .post(format!("{}/mcp", mcp_url))
+                .bearer_auth(&token)
+                .header("accept", "application/json, text/event-stream")
+        };
+        let init = json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
+            "protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}
+        }});
+        let response = post().json(&init).send().await.unwrap();
+        let init = response.json::<Value>().await.unwrap();
+        let version = init["result"]["protocolVersion"].as_str().unwrap().to_owned();
+        post().header("MCP-Protocol-Version", &version)
+            .json(&json!({"jsonrpc":"2.0","method":"notifications/initialized"}))
+            .send()
+            .await
+            .unwrap();
+        post()
+            .header("MCP-Protocol-Version", &version)
+            .json(&json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}))
+            .send()
+            .await
+            .unwrap()
+            .json::<Value>()
+            .await
+            .unwrap()
+        }
+    };
+    let names = |value: &Value| {
+        value["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let reader_tools = names(&tools(reader.clone()).await);
+    assert!(reader_tools.contains(&"search".to_owned()));
+    assert!(!reader_tools.contains(&"write_document".to_owned()));
+    assert!(!reader_tools.contains(&"delete_document".to_owned()));
+    let writer_tools = names(&tools(writer.clone()).await);
+    assert!(writer_tools.contains(&"write_document".to_owned()));
+    assert!(!writer_tools.contains(&"delete_document".to_owned()));
+    let remover_tools = names(&tools(remover.clone()).await);
+    assert!(remover_tools.contains(&"delete_document".to_owned()));
+    assert!(remover_tools.contains(&"ingest_link".to_owned()));
+}
+
+#[tokio::test]
+async fn mcp_writes_and_deletes_documents_for_a_team_key() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f.team_key(&team, "agent", permissions(true, true, true)).await;
+    let written = mcp_call(&f, &key, "write_document", json!({
+        "path":"projects/agent-a/note.md",
+        "content":"# 笔记\n\nmcpneedle 内容\n"
+    }))
+    .await;
+    assert_eq!(written["result"]["isError"], false);
+    let job = written["result"]["structuredContent"]["job_id"].as_str().unwrap().to_owned();
+    let status = mcp_call(&f, &key, "ingest_status", json!({"job_id":job})).await;
+    assert_eq!(status["result"]["structuredContent"]["status"], "ready");
+    let listed = mcp_call(&f, &key, "list_documents", json!({})).await;
+    assert!(serde_json::to_string(&listed["result"]["structuredContent"])
+        .unwrap()
+        .contains("projects/agent-a/note.md"));
+    let deleted = mcp_call(&f, &key, "delete_document", json!({"path":"projects/agent-a/note.md"})).await;
+    assert_eq!(deleted["result"]["isError"], false);
+}
+
+#[tokio::test]
+async fn the_admin_plane_requires_its_own_password() {
+    let f = Fixture::new().await;
+    let client = reqwest::Client::new();
+    let bootstrap: Value = client
+        .get(format!("{}/admin/session", f.url))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(bootstrap["configured"], false);
+    let denied = client
+        .post(format!("{}/admin/session", f.url))
+        .json(&json!({"password":"wrong password"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(denied.status(), 401);
+    f.service
+        .teams
+        .set_admin_password("correct horse battery")
+        .unwrap();
+    let session: Value = client
+        .post(format!("{}/admin/session", f.url))
+        .json(&json!({"password":"correct horse battery"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let token = session["token"].as_str().unwrap().to_owned();
+    let teams: Value = client
+        .get(format!("{}/admin/api/teams", f.url))
+        .header("x-sag-admin-token", &token)
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(teams["teams"].as_array().unwrap().len(), 0);
+    // Without the session token the admin plane stays closed.
+    assert_eq!(
+        client
+            .get(format!("{}/admin/api/teams", f.url))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        401
+    );
+    // The admin plane can create a Team and a Team key.
+    let created: Value = client
+        .post(format!("{}/admin/api/teams", f.url))
+        .header("x-sag-admin-token", &token)
+        .json(&json!({"name":"后台团队"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let team_id = created["id"].as_str().unwrap().to_owned();
+    assert!(!team_id.is_empty());
+    let key: Value = client
+        .post(format!("{}/admin/api/teams/{team_id}/keys", f.url))
+        .header("x-sag-admin-token", &token)
+        .json(&json!({"name":"agent","permissions":{"read":true,"write":true,"delete":false}}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(key["key"].as_str().unwrap().starts_with("sagt_"));
+    assert_eq!(key["permissions"]["write"], true);
+}

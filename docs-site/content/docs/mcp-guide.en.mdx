@@ -77,6 +77,30 @@ Pass `{}` to list the current key’s granted entry folders. Full-library keys s
 
 The returned `folders` array contains each folder's `name` and absolute `path`. Use those paths in `search` to narrow its scope. Both tools are read-only: they cannot add folders or change files.
 
+### Team write tools
+
+A team key adds write and delete tools to the ones above, depending on its permissions. See [Team knowledge base](/en/docs/team-knowledge) for the full picture.
+
+| Tool | Permission | Description |
+| --- | --- | --- |
+| `list_documents` | Read | List documents inside the team working directory as relative paths |
+| `ingest_status` | Read | Read the status of an ingestion job |
+| `write_document` | Write | Create or replace one document |
+| `ingest_link` | Write | Fetch a public URL, convert it and index it |
+| `delete_document` | Delete | Delete one document from the team |
+
+Parameters of `write_document`:
+
+| Parameter | Description |
+| --- | --- |
+| `path` | Required. Relative path inside the team working directory, for example `projects/agent-a/report.md`. |
+| `content` | UTF-8 text content. |
+| `content_base64` | Base64 encoded bytes for binary documents, up to 4 MiB per call. |
+| `if_match` | Optional. Replace only when the current revision matches. |
+| `if_none_match` | Optional. Set to `true` to create only. |
+
+Writes and link fetches return a job ID; poll it with `ingest_status` until it reports `ready` before searching for the new content.
+
 ## Troubleshooting
 
 | Symptom | What to check |

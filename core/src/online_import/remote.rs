@@ -50,7 +50,7 @@ pub(super) struct Content {
     pub assets: Vec<(String, Vec<u8>)>,
 }
 
-pub(super) fn public_ip(ip: IpAddr) -> bool {
+pub(crate) fn public_ip(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
             let [first, second, third, _] = ip.octets();
@@ -76,7 +76,7 @@ pub(super) fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
-struct PublicDns;
+pub(crate) struct PublicDns;
 impl reqwest::dns::Resolve for PublicDns {
     fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async move {

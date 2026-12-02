@@ -185,6 +185,69 @@ Decision-model fields, configuration names and error codes consistently use `dec
 
 For restricted keys, `roots` contains only granted directories. Each `indexed_files` count covers that granted directory, without disclosing its parent’s count.
 
+## Team ingestion endpoints
+
+A team key can also write documents into its team working directory. See [Team knowledge base](/en/docs/team-knowledge) for the full picture. These endpoints only accept team keys and enforce the key's write and delete permissions.
+
+### Upload a file
+
+<ApiEndpoint method="PUT" path="/v1/files" />
+
+The query parameter `path` is a relative path inside the team working directory and the body carries the raw file bytes, up to 100 MiB.
+
+| Header | Description |
+| --- | --- |
+| `If-Match` | Replace only when the current revision matches, for example `sha256:…` |
+| `If-None-Match: *` | Create only; fails when the path already exists |
+
+```bash
+curl -X PUT "http://127.0.0.1:24681/v1/files?path=projects/agent-a/report.md" \
+  -H "Authorization: Bearer <TEAM_KEY>" \
+  -H "Content-Type: application/octet-stream" \
+  --data-binary @report.md
+```
+
+```json
+{
+  "job_id": "…",
+  "logical_path": "projects/agent-a/report.md",
+  "revision": "sha256:…",
+  "status": "ready",
+  "error": null,
+  "changed": true
+}
+```
+
+Uploading identical content again returns `status: "unchanged"` with `changed: false` and does not rebuild the index. Updates must reuse the same path, because the path is the document identity.
+
+### Delete a file
+
+<ApiEndpoint method="DELETE" path="/v1/files" />
+
+The query parameter `path` names the document to remove and requires the delete permission. Deleting a document also removes it from the index.
+
+### Submit a link
+
+<ApiEndpoint method="POST" path="/v1/links" />
+
+```json
+{"path": "ai/rag/reference.md", "url": "https://example.com/docs/architecture"}
+```
+
+Only `http` and `https` are accepted, private, loopback and cloud metadata addresses are rejected, and a single link is capped at 100 MB. `POST /v1/links/refresh` takes `{"path": "…"}` and fetches it again, reporting `unchanged` when nothing changed.
+
+### Read a job status
+
+<ApiEndpoint method="GET" path="/v1/ingest/jobs/{job_id}" />
+
+Returns `queued`, `writing` or `indexing`, then `ready`, `unchanged`, `conflict`, `failed` or `stale`.
+
+### List documents
+
+<ApiEndpoint method="GET" path="/v1/documents" />
+
+The optional query parameter `path` filters by relative path prefix and returns the documents inside the team.
+
 ## Deadlines and concurrency
 
 Fast requests have a 30-second deadline and deep requests a 60-second deadline, including queueing and execution. API searches share the existing 20 expensive-task slots with desktop and CLI. Full capacity causes waiting without resetting the deadline.
@@ -208,6 +271,7 @@ The JSON request body is limited to 32 KiB and must arrive within 30 seconds. Se
 | 400 | `invalid_path` | Path is not an absolute directory path or has the wrong type |
 | 401 | `unauthorized` | Missing, invalid or revoked API key |
 | 403 | `path_not_allowed` | Path is outside the knowledge base or the current key’s scope |
+| 403 | `permission_denied` | The team key lacks the read, write or delete permission this call needs |
 | 403 | `scope_unavailable` | A granted folder was removed, became unavailable or changed its canonical path (for example, a retargeted symlink); reset the scope locally |
 | 404 | `directory_not_found` | Directory is missing or removed |
 | 404 | `not_found` | Endpoint does not exist |
