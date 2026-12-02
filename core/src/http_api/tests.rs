@@ -1102,6 +1102,70 @@ async fn team_permissions_gate_writes_and_deletes() {
 }
 
 #[tokio::test]
+async fn conditional_writes_honour_if_match_and_if_none_match() {
+    let f = Fixture::new().await;
+    let team = f.team("研发").await;
+    let key = f.team_key(&team, "agent", permissions(true, true, true)).await;
+    let client = reqwest::Client::new();
+    let url = format!("{}/v1/files", f.url);
+
+    // If-None-Match only creates.
+    let created = client
+        .put(&url)
+        .query(&[("path", "conditional.md")])
+        .bearer_auth(&key)
+        .header("content-type", "application/octet-stream")
+        .header("if-none-match", "*")
+        .body("# one\n\nfirstneedle\n")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(created.status(), 200);
+    let body: Value = created.json().await.unwrap();
+    let revision = body["revision"].as_str().unwrap().to_owned();
+    assert_eq!(body["status"], "ready");
+
+    let conflict = client
+        .put(&url)
+        .query(&[("path", "conditional.md")])
+        .bearer_auth(&key)
+        .header("content-type", "application/octet-stream")
+        .header("if-none-match", "*")
+        .body("# two\n\nsecondneedle\n")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(conflict.status(), 400);
+
+    // If-Match only replaces the expected revision.
+    let stale = client
+        .put(&url)
+        .query(&[("path", "conditional.md")])
+        .bearer_auth(&key)
+        .header("content-type", "application/octet-stream")
+        .header("if-match", "sha256:0000000000000000000000000000000000000000000000000000000000000000")
+        .body("# three\n")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(stale.status(), 400);
+
+    let replaced = client
+        .put(&url)
+        .query(&[("path", "conditional.md")])
+        .bearer_auth(&key)
+        .header("content-type", "application/octet-stream")
+        .header("if-match", revision.as_str())
+        .body("# two\n\nsecondneedle\n")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(replaced.status(), 200);
+    let found = f.team_search(&key, "secondneedle").await;
+    assert!(serde_json::to_string(&found).unwrap().contains("conditional.md"));
+}
+
+#[tokio::test]
 async fn team_keys_cannot_write_outside_their_working_directory() {
     let f = Fixture::new().await;
     let team = f.team("研发").await;
