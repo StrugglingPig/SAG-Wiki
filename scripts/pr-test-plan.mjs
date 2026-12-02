@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {appendFileSync,readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 
-const groups = ['client', 'cli', 'jev', 'http', 'web', 'qpdf', 'frontend'];
+const groups = ['client', 'cli', 'jev', 'http', 'team', 'web', 'qpdf', 'frontend'];
 const docs = /^(?:docs(?:-site)?\/|(?:README(?:\.[^/]*)?|CHANGELOG|CONTRIBUTING|AGENTS|LICENSE)\.md$)/;
 const bundledDocs = new Set(readFileSync(new URL('../core/assistant-pages.txt',import.meta.url),'utf8').trim().split(/\r?\n/));
 const web = /^(?:src\/|static\/|public\/|vite\.config\.|index\.html$|svelte\.config\.|tsconfig[^/]*\.json$)/;
@@ -24,6 +24,11 @@ export function selectPrTests(paths) {
       add('web', 'frontend');
     } else if (/^tests\/web-service-(?:e2e\.py|browser\.cjs)$/.test(path)) {
       add('web');
+    } else if (path === 'tests/team-admin-e2e.py') {
+      // The administration console fixture renders the packaged web bundle.
+      add('team', 'web');
+    } else if (/^(?:core\/src\/teams\/|core\/src\/http_api\/(?:admin|teams|mcp|access)\.rs$|protocol\/src\/teams\.rs$)/.test(path)) {
+      add('team', 'web');
     } else if (path === 'tests/http-api-e2e.py') {
       add('http');
     } else if (path === 'tests/local-jev-e2e.py') {
@@ -44,7 +49,7 @@ export function selectPrTests(paths) {
     }
   }
   const result = Object.fromEntries(groups.map(name => [name, selected.has(name)]));
-  result.native = ['client', 'cli', 'jev', 'http', 'web', 'qpdf'].some(name => result[name]);
+  result.native = ['client', 'cli', 'jev', 'http', 'team', 'web', 'qpdf'].some(name => result[name]);
   return result;
 }
 

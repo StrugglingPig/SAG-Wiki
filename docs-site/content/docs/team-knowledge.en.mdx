@@ -31,7 +31,7 @@ sag team admin-password status
 
 ## Create a team and its keys
 
-1. Open the `/admin` address of the SAG Wiki web service, for example `http://127.0.0.1:24681/admin`.
+1. Start the web service with `sag api web start`, then open the `/admin` address, for example `http://127.0.0.1:24681/admin`. The administration page belongs to the web service, so the address returns 404 while the web service is off.
 2. Sign in with the administrator password.
 3. Enter a team name and click **Create Team**. The server generates the UUID, creates the working directory and registers it as a knowledge-base root, so every existing and future file inside it is indexed automatically.
 4. Click **Create Key** under the team, name the key and pick its permissions:

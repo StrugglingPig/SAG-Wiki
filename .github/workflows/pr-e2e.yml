@@ -22,6 +22,7 @@ jobs:
       cli: ${{ steps.plan.outputs.cli }}
       jev: ${{ steps.plan.outputs.jev }}
       http: ${{ steps.plan.outputs.http }}
+      team: ${{ steps.plan.outputs.team }}
       web: ${{ steps.plan.outputs.web }}
       qpdf: ${{ steps.plan.outputs.qpdf }}
       frontend: ${{ steps.plan.outputs.frontend }}
@@ -165,10 +166,11 @@ jobs:
           node "$RUNNER_TEMP/sag-web-browser/node_modules/playwright/cli.js" install chromium
 
       - name: Run selected end-to-end fixtures
-        if: needs.test-plan.outputs.jev == 'true' || needs.test-plan.outputs.http == 'true' || needs.test-plan.outputs.web == 'true'
+        if: needs.test-plan.outputs.jev == 'true' || needs.test-plan.outputs.http == 'true' || needs.test-plan.outputs.team == 'true' || needs.test-plan.outputs.web == 'true'
         env:
           TEST_JEV: ${{ needs.test-plan.outputs.jev }}
           TEST_HTTP: ${{ needs.test-plan.outputs.http }}
+          TEST_TEAM: ${{ needs.test-plan.outputs.team }}
           TEST_WEB: ${{ needs.test-plan.outputs.web }}
           PLAYWRIGHT_BROWSER_CHANNEL: chromium
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/sag-web-browser/node_modules/playwright
@@ -176,6 +178,7 @@ jobs:
           suites=()
           if [[ "$TEST_JEV" == true ]]; then suites+=(jev); fi
           if [[ "$TEST_HTTP" == true ]]; then suites+=(http); fi
+          if [[ "$TEST_TEAM" == true ]]; then suites+=(team); fi
           if [[ "$TEST_WEB" == true ]]; then suites+=(web); fi
           python scripts/run-pr-e2e.py --binary "${{ matrix.binary }}" "${suites[@]}"
 

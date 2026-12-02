@@ -19,6 +19,13 @@ test('frontend, embedded Rust input, and shared fixture changes are distinguishe
   assert.deepEqual(suites('tests/http-api-e2e.py'), ['http']);
 });
 
+test('team control-plane changes select the administration fixture and the web bundle', () => {
+  assert.deepEqual(suites('core/src/teams/mod.rs'), ['team', 'web']);
+  assert.deepEqual(suites('core/src/http_api/admin.rs'), ['team', 'web']);
+  assert.deepEqual(suites('protocol/src/teams.rs'), ['team', 'web']);
+  assert.deepEqual(suites('tests/team-admin-e2e.py'), ['team', 'web']);
+});
+
 test('rust changes reach dependent integrations and mixed changes select their union', () => {
   assert.deepEqual(suites('core/src/lib.rs'), ['cli', 'jev', 'http', 'web']);
   assert.deepEqual(suites('client/src/lib.rs', 'src/App.svelte'), ['client', 'cli', 'jev', 'http', 'web', 'frontend']);

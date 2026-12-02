@@ -128,28 +128,25 @@ async fn route(
             return Err(missing());
         }
         let path = if path == "/" { "/index.html" } else { path };
+        // The administration page reuses the web bundle with its own marker so
+        // that it renders the admin console instead of the library. The asset
+        // still decides the content type, otherwise the browser downloads the
+        // page instead of rendering it.
+        let asset = if path == "/admin" { "/index.html" } else { path };
+        let (_, bytes) = ASSETS
+            .iter()
+            .find(|(route, _)| *route == asset)
+            .ok_or_else(missing)?;
         let bytes = if path == "/admin" {
-            // The administration page reuses the web bundle with its own marker
-            // so that it renders the admin console instead of the library.
-            let (_, bytes) = ASSETS
-                .iter()
-                .find(|(route, _)| *route == "/index.html")
-                .ok_or_else(missing)?;
             let html = std::str::from_utf8(bytes).expect("Vite outputs UTF-8 HTML");
             Bytes::from(html.replacen("<html ", "<html data-sag-admin ", 1))
+        } else if asset == "/index.html" {
+            let html = std::str::from_utf8(bytes).expect("Vite outputs UTF-8 HTML");
+            Bytes::from(html.replacen("<html ", "<html data-sag-web ", 1))
         } else {
-            let (_, bytes) = ASSETS
-                .iter()
-                .find(|(route, _)| *route == path)
-                .ok_or_else(missing)?;
-            if path == "/index.html" {
-                let html = std::str::from_utf8(bytes).expect("Vite outputs UTF-8 HTML");
-                Bytes::from(html.replacen("<html ", "<html data-sag-web ", 1))
-            } else {
-                Bytes::from_static(bytes)
-            }
+            Bytes::from_static(bytes)
         };
-        let content_type = match path.rsplit_once('.').map(|(_, ext)| ext) {
+        let content_type = match asset.rsplit_once('.').map(|(_, ext)| ext) {
             Some("html") => "text/html; charset=utf-8",
             Some("js") => "text/javascript; charset=utf-8",
             Some("css") => "text/css; charset=utf-8",

@@ -1284,6 +1284,42 @@ async fn mcp_writes_and_deletes_documents_for_a_team_key() {
 }
 
 #[tokio::test]
+async fn the_admin_page_is_served_as_html() {
+    let f = Fixture::new().await;
+    // The administration page belongs to the web service.
+    let port: u16 = f.url.rsplit(':').next().unwrap().parse().unwrap();
+    f.service
+        .api
+        .manage(
+            ApiAction::WebStart {
+                host: Some("127.0.0.1".into()),
+                port: Some(port),
+            },
+            &f.service,
+        )
+        .await
+        .unwrap();
+    let response = reqwest::Client::new()
+        .get(format!("{}/admin", f.url))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let content_type = response
+        .headers()
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(
+        content_type.starts_with("text/html"),
+        "the admin page must be rendered, not downloaded, but was {content_type}"
+    );
+    let body = response.text().await.unwrap();
+    assert!(body.contains("data-sag-admin"), "the admin page needs its own marker");
+}
+
+#[tokio::test]
 async fn the_admin_plane_requires_its_own_password() {
     let f = Fixture::new().await;
     let client = reqwest::Client::new();

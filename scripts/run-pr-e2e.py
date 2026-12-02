@@ -9,6 +9,7 @@ from time import monotonic
 FIXTURES = {
     "jev": "local-jev-e2e.py",
     "http": "http-api-e2e.py",
+    "team": "team-admin-e2e.py",
     "web": "web-service-e2e.py",
 }
 
