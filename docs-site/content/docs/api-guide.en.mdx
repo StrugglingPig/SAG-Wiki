@@ -112,6 +112,12 @@ export SAG_MCP_ALLOWED_ORIGINS='https://example.com'   # only needed by browser 
 
 Restart the service after changing it. The variables only widen the Host and Origin checks of the MCP endpoint and never change what a key may reach. Without them the behaviour is unchanged and the endpoint stays local.
 
+The service publishes that list in `sag api status`, and `sag api mcp config --address` accepts those names so the exported configuration can be imported into a client directly:
+
+```bash
+sag api mcp config --address https://api.example.com/mcp
+```
+
 The web console has its own origin check. The address given to `sag api web external-url <address>` must match the domain the browser uses, otherwise web requests fail with `403 invalid_host`. Set it to the public domain when a proxy sits in front.
 
 ## Team knowledge base

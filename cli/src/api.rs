@@ -146,6 +146,48 @@ fn mcp_addresses(status: &Value) -> (String, Vec<String>) {
     (local, lan)
 }
 
+/// The host of an address, with the port when the address carries one.
+fn address_host(address: &str) -> Option<(String, Option<u16>)> {
+    let rest = address.split_once("://").map(|(_, rest)| rest).unwrap_or(address);
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() {
+        return None;
+    }
+    if let Some((host, port)) = authority.rsplit_once(':') {
+        if !host.is_empty() && port.chars().all(|value| value.is_ascii_digit()) {
+            return match port.parse::<u16>() {
+                Ok(port) => Some((host.to_lowercase(), Some(port))),
+                Err(_) => None,
+            };
+        }
+    }
+    Some((authority.to_lowercase(), None))
+}
+
+/// Whether an address may be written into an MCP client configuration.
+///
+/// The loopback and detected addresses always qualify. A self-hosted
+/// deployment also qualifies when the host is one of the names the service
+/// itself answers on, which the status reports.
+fn address_is_allowed(address: &str, local: &str, lan: &[String], allowed: &[&str]) -> bool {
+    if address == local || lan.iter().any(|candidate| candidate == address) {
+        return true;
+    }
+    let Some((host, port)) = address_host(address) else {
+        return false;
+    };
+    allowed.iter().any(|entry| {
+        let Some((allowed_host, allowed_port)) = address_host(entry) else {
+            return false;
+        };
+        allowed_host == host
+            && match allowed_port {
+                Some(value) => port == Some(value),
+                None => true,
+            }
+    })
+}
+
 pub fn run(command: &ApiCommand) -> Result<()> {
     let data = sag_protocol::data_dir()?;
     if let ApiCommand::Autostart { action } = command {
@@ -218,9 +260,19 @@ pub fn run(command: &ApiCommand) -> Result<()> {
             action: McpCommand::Config { address, .. },
         } = command
         {
-            let (local, lan) = mcp_addresses(&call(&client, ApiAction::Status).await?);
+            let status = call(&client, ApiAction::Status).await?;
+            let (local, lan) = mcp_addresses(&status);
+            let allowed = status["mcp_allowed_hosts"]
+                .as_array()
+                .map(|hosts| {
+                    hosts
+                        .iter()
+                        .filter_map(|host| host.as_str())
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
             let url = address.as_deref().unwrap_or(&local);
-            if url != local && !lan.iter().any(|candidate| candidate == url) {
+            if !address_is_allowed(url, &local, &lan, &allowed) {
                 bail!("请使用 sag api status 列出的 MCP 地址");
             }
             let key = call(&client, action).await?;
@@ -317,4 +369,88 @@ pub fn run(command: &ApiCommand) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{address_host, address_is_allowed};
+
+    #[test]
+    fn an_address_is_split_into_its_host_and_port() {
+        assert_eq!(
+            address_host("https://api.example.com/mcp"),
+            Some(("api.example.com".to_owned(), None))
+        );
+        assert_eq!(
+            address_host("http://127.0.0.1:24681/mcp"),
+            Some(("127.0.0.1".to_owned(), Some(24681)))
+        );
+        assert_eq!(address_host(""), None);
+    }
+
+    #[test]
+    fn the_loopback_and_lan_addresses_always_qualify() {
+        let lan = vec!["http://192.168.1.10:24681/mcp".to_owned()];
+        assert!(address_is_allowed(
+            "http://127.0.0.1:24681/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &lan,
+            &[]
+        ));
+        assert!(address_is_allowed(
+            "http://192.168.1.10:24681/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &lan,
+            &[]
+        ));
+    }
+
+    #[test]
+    fn a_declared_public_name_qualifies() {
+        let allowed = vec![
+            "127.0.0.1:24681",
+            "api.example.com",
+            "mcp.example.com",
+        ];
+        assert!(address_is_allowed(
+            "https://api.example.com/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &[] as &[String],
+            &allowed
+        ));
+        assert!(address_is_allowed(
+            "https://mcp.example.com/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &[] as &[String],
+            &allowed
+        ));
+    }
+
+    #[test]
+    fn an_undeclared_name_does_not_qualify() {
+        let allowed = vec!["api.example.com"];
+        assert!(!address_is_allowed(
+            "https://evil.example.com/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &[] as &[String],
+            &allowed
+        ));
+    }
+
+    #[test]
+    fn a_declared_name_with_a_port_only_qualifies_on_that_port() {
+        let allowed = vec!["api.example.com:8443"];
+        assert!(address_is_allowed(
+            "https://api.example.com:8443/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &[] as &[String],
+            &allowed
+        ));
+        assert!(!address_is_allowed(
+            "https://api.example.com/mcp",
+            "http://127.0.0.1:24681/mcp",
+            &[] as &[String],
+            &allowed
+        ));
+    }
 }

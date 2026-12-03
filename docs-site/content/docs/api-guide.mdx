@@ -112,6 +112,12 @@ export SAG_MCP_ALLOWED_ORIGINS='https://example.com'   # 仅浏览器端 MCP 客
 
 设置后重启服务生效。变量只影响 MCP 端点的 Host 与 Origin 校验，不改变 Key 的权限范围；未设置时行为与之前一致，只在本机可用。
 
+服务会在 `sag api status` 里公布这份名单，`sag api mcp config --address` 也据此接受这些域名，导出可直接导入客户端的 MCP 配置：
+
+```bash
+sag api mcp config --address https://api.example.com/mcp
+```
+
 网页控制台另有来源校验：`sag api web external-url <地址>` 声明的地址必须与浏览器访问的域名一致，否则网页请求返回 `403 invalid_host`。用 Nginx 代理时把它设为对外域名即可。
 
 ## 团队知识库

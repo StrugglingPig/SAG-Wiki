@@ -370,25 +370,34 @@ impl ApiTools {
 /// endpoint only answers on the local machine, which keeps a default
 /// installation from being reachable through an unexpected name.
 pub(super) fn allowed_hosts(local: SocketAddr) -> Vec<String> {
-    allowed_hosts_with(
-        local,
-        &std::env::var("SAG_MCP_ALLOWED_HOSTS").unwrap_or_default(),
-    )
-}
-
-/// Split the configured names into the hosts the endpoint answers on.
-fn allowed_hosts_with(local: SocketAddr, configured: &str) -> Vec<String> {
-    let mut hosts = vec![local.to_string()];
+    let mut hosts = allowed_host_names(&local.to_string(), "");
     if local.ip().is_loopback() {
         hosts.push(format!("localhost:{}", local.port()));
     }
-    for extra in configured.split(',') {
-        let host = extra.trim();
-        if !host.is_empty() {
-            hosts.push(host.to_owned());
-        }
-    }
+    hosts.extend(configured_host_names(
+        &std::env::var("SAG_MCP_ALLOWED_HOSTS").unwrap_or_default(),
+    ));
     hosts
+}
+
+/// The host names the MCP endpoint answers on.
+///
+/// The management console publishes this list so that a client can be
+/// configured with the public name of a self-hosted deployment.
+pub(super) fn allowed_host_names(local: &str, configured: &str) -> Vec<String> {
+    let mut hosts = vec![local.to_owned()];
+    hosts.extend(configured_host_names(configured));
+    hosts
+}
+
+/// Split the configured names into the hosts the endpoint answers on.
+fn configured_host_names(configured: &str) -> Vec<String> {
+    configured
+        .split(',')
+        .map(str::trim)
+        .filter(|host| !host.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The `Origin` headers that may reach the MCP endpoint.
@@ -463,7 +472,7 @@ mod tests {
     fn the_mcp_endpoint_answers_on_the_local_names_by_default() {
         let local: SocketAddr = "127.0.0.1:24681".parse().unwrap();
         assert_eq!(
-            allowed_hosts_with(local, ""),
+            allowed_hosts(local),
             vec!["127.0.0.1:24681".to_owned(), "localhost:24681".to_owned()]
         );
     }
@@ -472,10 +481,12 @@ mod tests {
     fn a_deployment_can_declare_its_public_names() {
         let local: SocketAddr = "127.0.0.1:24681".parse().unwrap();
         assert_eq!(
-            allowed_hosts_with(local, "api.embedlore.com, mcp.embedlore.com"),
+            allowed_host_names(
+                "127.0.0.1:24681",
+                "api.embedlore.com, mcp.embedlore.com"
+            ),
             vec![
                 "127.0.0.1:24681".to_owned(),
-                "localhost:24681".to_owned(),
                 "api.embedlore.com".to_owned(),
                 "mcp.embedlore.com".to_owned(),
             ]
@@ -484,12 +495,10 @@ mod tests {
 
     #[test]
     fn blank_entries_in_the_configured_names_are_ignored() {
-        let local: SocketAddr = "127.0.0.1:24681".parse().unwrap();
         assert_eq!(
-            allowed_hosts_with(local, " , api.embedlore.com , "),
+            allowed_host_names("127.0.0.1:24681", " , api.embedlore.com , "),
             vec![
                 "127.0.0.1:24681".to_owned(),
-                "localhost:24681".to_owned(),
                 "api.embedlore.com".to_owned(),
             ]
         );
