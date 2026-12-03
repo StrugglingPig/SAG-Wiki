@@ -107,6 +107,7 @@ Writes and link fetches return a job ID; poll it with `ingest_status` until it r
 | --- | --- |
 | Cannot connect or see the tools | Confirm the API is running, the client supports Streamable HTTP, and the URL ends in `/mcp`. For another computer, check the LAN address and port. |
 | `401` response | Check that the header contains the full key and the `Bearer ` prefix, and that the key has not been revoked. |
+| `Forbidden: Host header is not allowed` | When the endpoint is reached through a domain or a reverse proxy, declare that name with `SAG_MCP_ALLOWED_HOSTS` and restart the service. See [Publish MCP under your own domain](/en/docs/api-guide#publish-mcp-under-your-own-domain). |
 | Decision model is not configured | Set a decision model in SAG Wiki, or specify `mode: "fast"`. |
 | Path denied or no matches | Use `folders` to confirm the server's directory path, then check that the files are indexed. |
 

@@ -107,6 +107,7 @@ sag api mcp config --address http://192.168.1.10:24681/mcp --key-id KEY_ID
 | --- | --- |
 | 无法连接或看不到工具 | 确认 API 正在运行、客户端支持 Streamable HTTP，并检查地址末尾是否为 `/mcp`。跨电脑连接时检查局域网地址和端口。 |
 | 返回 `401` | 检查是否填入完整 Key，是否保留 `Bearer ` 前缀，以及 Key 是否已撤销。 |
+| 返回 `Forbidden: Host header is not allowed` | 用域名或反向代理访问时，需用 `SAG_MCP_ALLOWED_HOSTS` 声明该域名后重启服务，详见 [通过域名对外提供 MCP](/zh/docs/api-guide#通过域名对外提供-mcp)。 |
 | 提示未配置决策模型 | 在 SAG Wiki 的模型设置中配置决策模型，或指定 `mode: "fast"`。 |
 | 路径不允许或没有结果 | 先用 `folders` 确认服务端目录，再检查文件是否已经索引。 |
 

@@ -361,6 +361,51 @@ impl ApiTools {
     }
 }
 
+/// The `Host` headers that may reach the MCP endpoint.
+///
+/// The loopback names of the running service are always allowed. A
+/// self-hosted deployment that publishes the endpoint under its own domain
+/// declares the public names through `SAG_MCP_ALLOWED_HOSTS`, a
+/// comma-separated list of hosts or `host:port` pairs. Without it the
+/// endpoint only answers on the local machine, which keeps a default
+/// installation from being reachable through an unexpected name.
+pub(super) fn allowed_hosts(local: SocketAddr) -> Vec<String> {
+    allowed_hosts_with(
+        local,
+        &std::env::var("SAG_MCP_ALLOWED_HOSTS").unwrap_or_default(),
+    )
+}
+
+/// Split the configured names into the hosts the endpoint answers on.
+fn allowed_hosts_with(local: SocketAddr, configured: &str) -> Vec<String> {
+    let mut hosts = vec![local.to_string()];
+    if local.ip().is_loopback() {
+        hosts.push(format!("localhost:{}", local.port()));
+    }
+    for extra in configured.split(',') {
+        let host = extra.trim();
+        if !host.is_empty() {
+            hosts.push(host.to_owned());
+        }
+    }
+    hosts
+}
+
+/// The `Origin` headers that may reach the MCP endpoint.
+///
+/// Browser based clients send an origin. The list stays empty unless
+/// `SAG_MCP_ALLOWED_ORIGINS` names them, and an empty list keeps the stricter
+/// behaviour of rejecting every origin.
+fn allowed_origins() -> Vec<String> {
+    std::env::var("SAG_MCP_ALLOWED_ORIGINS")
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
 pub(super) async fn handle(
     request: Request<Incoming>,
     service: Arc<Service>,
@@ -370,10 +415,6 @@ pub(super) async fn handle(
     id: &str,
     local: SocketAddr,
 ) -> Result<HttpResponse, ApiError> {
-    let mut hosts = vec![local.to_string()];
-    if local.ip().is_loopback() {
-        hosts.push(format!("localhost:{}", local.port()));
-    }
     let handler = ApiTools {
         service,
         authenticated,
@@ -381,13 +422,17 @@ pub(super) async fn handle(
         started,
         id: id.into(),
     };
-    let config = StreamableHttpServerConfig::default()
+    let mut config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
         .with_json_response(true)
         .with_cancellation_token(cancel)
-        .with_allowed_hosts(hosts)
+        .with_allowed_hosts(allowed_hosts(local))
         .enforce_origin_validation()
         .with_max_request_body_bytes(crate::teams::ingest::MAX_MCP_DOCUMENT_BYTES * 2);
+    let origins = allowed_origins();
+    if !origins.is_empty() {
+        config = config.with_allowed_origins(origins);
+    }
     let transport = StreamableHttpService::new(
         move || Ok(handler.clone()),
         Arc::new(NeverSessionManager::default()),
@@ -408,4 +453,45 @@ pub(super) async fn handle(
         hyper::header::HeaderValue::from_static("no-store"),
     );
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mcp_endpoint_answers_on_the_local_names_by_default() {
+        let local: SocketAddr = "127.0.0.1:24681".parse().unwrap();
+        assert_eq!(
+            allowed_hosts_with(local, ""),
+            vec!["127.0.0.1:24681".to_owned(), "localhost:24681".to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_deployment_can_declare_its_public_names() {
+        let local: SocketAddr = "127.0.0.1:24681".parse().unwrap();
+        assert_eq!(
+            allowed_hosts_with(local, "api.embedlore.com, mcp.embedlore.com"),
+            vec![
+                "127.0.0.1:24681".to_owned(),
+                "localhost:24681".to_owned(),
+                "api.embedlore.com".to_owned(),
+                "mcp.embedlore.com".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn blank_entries_in_the_configured_names_are_ignored() {
+        let local: SocketAddr = "127.0.0.1:24681".parse().unwrap();
+        assert_eq!(
+            allowed_hosts_with(local, " , api.embedlore.com , "),
+            vec![
+                "127.0.0.1:24681".to_owned(),
+                "localhost:24681".to_owned(),
+                "api.embedlore.com".to_owned(),
+            ]
+        );
+    }
 }

@@ -101,6 +101,19 @@ curl --fail-with-body --get \
 
 没有有效 Key 时，API 保持运行，HTTP 请求返回 `401 未授权`。撤销最后一个 Key 也不自动关闭 API。管理操作通过本机 CLI 或桌面设置执行，HTTP 不提供管理接口。
 
+## 通过域名对外提供 MCP
+
+自托管时通常用 Nginx 把自己的域名反向代理到本服务。默认情况下 MCP 端点只接受本机 Host 名称（`127.0.0.1`、`localhost`），通过域名访问会被拒绝。请用环境变量声明对外名称，逗号分隔，可写主机名或 `主机名:端口`：
+
+```bash
+export SAG_MCP_ALLOWED_HOSTS='api.example.com,mcp.example.com'
+export SAG_MCP_ALLOWED_ORIGINS='https://example.com'   # 仅浏览器端 MCP 客户端需要
+```
+
+设置后重启服务生效。变量只影响 MCP 端点的 Host 与 Origin 校验，不改变 Key 的权限范围；未设置时行为与之前一致，只在本机可用。
+
+网页控制台另有来源校验：`sag api web external-url <地址>` 声明的地址必须与浏览器访问的域名一致，否则网页请求返回 `403 invalid_host`。用 Nginx 代理时把它设为对外域名即可。
+
 ## 团队知识库
 
 SAG Wiki 可以作为云托管的多 Agent 知识库使用：管理员在 `/admin` 创建团队，每个团队有独立工作目录和多个授权 Key，Agent 通过 MCP 上传、修改、删除和查询文档。接口参数见 [团队知识库](/zh/docs/team-knowledge)。

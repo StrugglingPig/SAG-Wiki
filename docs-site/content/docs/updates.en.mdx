@@ -7,10 +7,11 @@ description: "Major features and improvements by version."
 
 Major changes by version. See the feature guides for instructions and the [Installation page](/en/docs/installation) for downloads.
 
-<span data-docs-changelog-sha="477719c6a4cad73e24ee089a0890330c83fcf93e6edfbc4ea834f15017e07003" aria-hidden="true" />
+<span data-docs-changelog-sha="a5a46a01b9a8af2442350a9affa7cf4490c70cc3d4c945e224b6f2e7cad879fb" aria-hidden="true" />
 
 ## 0.4.7
 
+- **Publish MCP under a custom domain**: a self-hosted setup can reverse proxy its own domain to the service. Declare the public names with `SAG_MCP_ALLOWED_HOSTS` (and `SAG_MCP_ALLOWED_ORIGINS` for browser based MCP clients) so the MCP endpoint no longer rejects every host but the local ones. Point `sag api web external-url` at the public domain so the web console passes its origin check.
 - **Bailian decision model**: the decision model providers now include **Bailian**, which is called through its native decision model over the System One protocol at `/compatible-mode/v1/systemone`. The app joins the decision criteria and the candidate passage into the plain text Bailian expects and splits batches at 16 questions per request. Enter the `/compatible-mode/v1` base address; the model defaults to `decision-model`.
 - **Team knowledge base**: SAG Wiki can now act as a cloud-hosted knowledge base for several agents. An administrator creates teams at `/admin`; the server generates the UUID and the team working directory, and a team can hold several keys that grant read, write and delete independently inside that directory. Agents upload, update, delete and query through the MCP tools `write_document`, `ingest_link`, `delete_document`, `list_documents` and `ingest_status`, or through the HTTP endpoints `PUT /v1/files` and `POST /v1/links`. Teams and keys are only created in the administration page; the CLI offers read-only `sag team list` / `sag team keys` diagnostics and `sag team admin-password set` for the administrator password.
 - **Table and formula search** indexes Markdown and HTML tables by complete rows with their headers, and table citations highlight the cited row. Multiline formulas stay intact, and the reader renders `align`, `equation` and similar blocks. Markdown and HTML indexes are rebuilt in the background after upgrading.

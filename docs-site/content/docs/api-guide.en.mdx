@@ -101,6 +101,19 @@ Use the returned absolute paths in the search request's `paths` array to select 
 
 With no valid key, the API keeps listening and HTTP requests return `401 Unauthorized`. Revoking the last key does not stop the API. Management happens through the local CLI or desktop settings, with no management endpoints over HTTP.
 
+## Publish MCP under your own domain
+
+A self-hosted setup usually reverse proxies its own domain to this service. By default the MCP endpoint only accepts the local host names (`127.0.0.1`, `localhost`) and rejects requests that arrive under a domain. Declare the public names with an environment variable, comma separated, as a host name or `host:port`:
+
+```bash
+export SAG_MCP_ALLOWED_HOSTS='api.example.com,mcp.example.com'
+export SAG_MCP_ALLOWED_ORIGINS='https://example.com'   # only needed by browser based MCP clients
+```
+
+Restart the service after changing it. The variables only widen the Host and Origin checks of the MCP endpoint and never change what a key may reach. Without them the behaviour is unchanged and the endpoint stays local.
+
+The web console has its own origin check. The address given to `sag api web external-url <address>` must match the domain the browser uses, otherwise web requests fail with `403 invalid_host`. Set it to the public domain when a proxy sits in front.
+
 ## Team knowledge base
 
 SAG Wiki can run as a cloud-hosted knowledge base for several agents: an administrator creates teams at `/admin`, every team gets its own working directory and scoped keys, and the agents upload, update, delete and query documents over MCP. See [Team knowledge base](/en/docs/team-knowledge).
