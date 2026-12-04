@@ -169,13 +169,13 @@ it('Jev 预设供应商填入对应评分接口，并提供自定义选项',asyn
  await vi.waitFor(()=>expect(document.querySelectorAll('[role=option]')).toHaveLength(7));
  expect(document.querySelector('[role=option][data-value=custom]')).not.toBeNull();
 });
-it('切换到百炼决策模型后使用兼容接口和默认模型',async()=>{
+it('切换到百炼决策模型后使用业务空间专属接口和默认模型',async()=>{
  const onSave=await setup({...value,jev:{...value.jev,url:'http://127.0.0.1:8000/v1',auth_mode:'none'}});
  await choose('jev','bailian');
- expect(address('jev').value).toBe('https://dashscope.aliyuncs.com/compatible-mode/v1');
+ expect(address('jev').value).toBe('https://workspace-id.cn-beijing.maas.aliyuncs.com/compatible-mode/v1');
  await input(key('jev'),'test-bailian-key');api.mockResolvedValue('连接成功');
  card('jev').querySelector<HTMLButtonElement>('.settings-model-test')!.click();
- const model={url:'https://dashscope.aliyuncs.com/compatible-mode/v1',model:'decision-model',auth_mode:'bearer'};
+ const model={url:'https://workspace-id.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',model:'decision-model',auth_mode:'bearer'};
  await vi.waitFor(()=>expect(api).toHaveBeenCalledWith('test_model',expect.objectContaining({kind:'jev',key:'test-bailian-key',config:expect.objectContaining(model)})));
  await save();expect(onSave.mock.calls[0][0].jev).toMatchObject(model);
 });

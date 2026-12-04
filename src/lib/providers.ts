@@ -13,7 +13,7 @@ export const providers: Record<ModelKind, Provider[]> = {
  jev: [
   {value:'zleap',label:'Zleap',url:'https://api.zleap.com/v1'},
   {value:'openai',label:'OpenAI',url:'https://api.openai.com/v1/decisions'},
-  {value:'bailian',label:'百炼',url:'https://dashscope.aliyuncs.com/compatible-mode/v1'},
+  {value:'bailian',label:'百炼',url:'https://workspace-id.cn-beijing.maas.aliyuncs.com/compatible-mode/v1'},
   {value:'302',label:'302.AI',url:'https://api.302ai.cn/typesafeai/v1'},
   {value:'openrouter',label:'OpenRouter',url:'https://openrouter.ai/api/alpha/decisions'},
   {value:'official',label:'Typesafe',url:'https://api.typesafe.ai/v1'},
@@ -25,9 +25,8 @@ export function providerFor(kind: ModelKind, address: string): string {
  let url: URL;
  try { url = new URL(address); } catch { return 'custom'; }
  if (['api.302.ai','api.302ai.cn'].includes(url.hostname)) return '302';
- // Bailian serves the shared domain and a per workspace domain.
- if (['dashscope.aliyuncs.com','dashscope-intl.aliyuncs.com'].includes(url.hostname)
-  ||url.hostname.endsWith('.maas.aliyuncs.com')) return 'bailian';
+ // Bailian serves the decision model only on a per workspace domain.
+ if (url.hostname.endsWith('.maas.aliyuncs.com')) return 'bailian';
  return providers[kind].find(provider=>provider.url && new URL(provider.url).hostname===url.hostname)?.value ?? 'custom';
 }
 

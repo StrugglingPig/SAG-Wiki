@@ -10,17 +10,16 @@ pub(super) fn official_origin(url: &Url) -> bool {
     url.scheme() == "https" && url.host_str() == Some("api.openai.com") && url.port().is_none()
 }
 
-/// Alibaba Cloud Bailian serves an OpenAI compatible chat API on the shared
-/// `dashscope.aliyuncs.com` domain and on the per workspace
-/// `*.maas.aliyuncs.com` domains.
+/// Alibaba Cloud Bailian serves the decision model on the per workspace
+/// domains `*.maas.aliyuncs.com` only. The shared `dashscope.aliyuncs.com`
+/// domain answers the chat API but has no `/systemone` route, so a service
+/// reached through it is not a Bailian decision model.
 pub(super) fn bailian_origin(url: &Url) -> bool {
     if url.scheme() != "https" {
         return false;
     }
     let Some(host) = url.host_str() else { return false };
-    host == "dashscope.aliyuncs.com"
-        || host == "dashscope-intl.aliyuncs.com"
-        || host.ends_with(".maas.aliyuncs.com")
+    host.ends_with(".maas.aliyuncs.com")
 }
 
 /// The wire format a decision model speaks.
@@ -147,7 +146,11 @@ impl Endpoint {
     }
 }
 
-/// The Bailian decision model accepts at most sixteen questions per request.
+/// The questions sent in one Bailian request.
+///
+/// The service documents a per request limit on the images a request may
+/// carry. Batching the questions keeps every request small and lets a
+/// long candidate list spread over several calls.
 const BAILIAN_MAX_QUESTIONS: usize = 16;
 
 /// Build one System One request for the Bailian decision model.
@@ -307,20 +310,20 @@ mod tests {
     fn bailian_serves_the_decision_model_at_the_systemone_endpoint() {
         for (url, expected) in [
             (
-                "https://dashscope.aliyuncs.com/compatible-mode/v1",
-                "https://dashscope.aliyuncs.com/compatible-mode/v1/systemone",
-            ),
-            (
-                "https://dashscope.aliyuncs.com/compatible-mode/v1/",
-                "https://dashscope.aliyuncs.com/compatible-mode/v1/systemone",
-            ),
-            (
                 "https://ws-1234.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+                "https://ws-1234.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone",
+            ),
+            (
+                "https://ws-1234.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/",
                 "https://ws-1234.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/systemone",
             ),
             (
                 "https://ws-1234.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/systemone",
                 "https://ws-1234.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/systemone",
+            ),
+            (
+                "https://ws-1234.eu-central-1.maas.aliyuncs.com/compatible-mode/v1",
+                "https://ws-1234.eu-central-1.maas.aliyuncs.com/compatible-mode/v1/systemone",
             ),
         ] {
             let config = ModelConfig {
@@ -337,6 +340,22 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(Endpoint::new(&config).wire, Wire::Systemone);
+    }
+
+    #[test]
+    fn the_shared_bailian_domain_is_not_a_decision_model() {
+        // The shared domain answers the chat API but has no `/systemone` route,
+        // so a service reached through it must not use the Bailian protocol.
+        let config = ModelConfig {
+            url: "https://dashscope.aliyuncs.com/compatible-mode/v1".into(),
+            ..Default::default()
+        };
+        let endpoint = Endpoint::new(&config);
+        assert_eq!(
+            endpoint.url,
+            "https://dashscope.aliyuncs.com/compatible-mode/v1/systemone"
+        );
+        assert_eq!(endpoint.wire, Wire::Systemone);
     }
 
     #[test]

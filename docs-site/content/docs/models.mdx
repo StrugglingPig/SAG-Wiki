@@ -34,7 +34,7 @@ description: "配置回答模型、决策模型与 MinerU 文档解析，并验�
 
 决策模型可填写基础地址（如 `http://127.0.0.1:8000/v1`），也可填写完整的 `/systemone` 或 `/decisions` 接口地址，程序不会重复追加接口路径。
 
-阿里云百炼提供原生的[决策模型](https://help.aliyun.com/zh/model-studio/decision-model-api)（System One 协议），程序直接按该协议调用，地址填到 `/compatible-mode/v1` 即可，程序会自动请求 `/systemone`。百炼要求问题描述是纯文本，程序会把判定条件与候选片段拼成一段文本；每次请求最多 16 个问题，程序会自动分批。
+阿里云百炼提供原生的[决策模型](https://help.aliyun.com/zh/model-studio/decision-model-api)（System One 协议），程序直接按该协议调用。地址必须填**业务空间专属地址** `https://{业务空间ID}.{地域}.maas.aliyuncs.com/compatible-mode/v1`，程序会自动请求 `/systemone`。百炼要求问题描述是纯文本，程序会把判定条件与候选片段拼成一段文本；候选较多时程序会自动分批发送。
 
 ### 决策模型鉴权方式
 
@@ -53,7 +53,20 @@ description: "配置回答模型、决策模型与 MinerU 文档解析，并验�
 
 要使用 [OpenAI Decisions](https://developers.openai.com/api/docs/guides/decisions)，在决策模型中选择 **OpenAI**，确认地址是 `https://api.openai.com/v1/decisions`，填写 OpenAI API Key，测试连接后保存。启用后，使用决策模型的检索会将问题和相关原文片段发送给 OpenAI。
 
-要使用阿里云百炼，在决策模型中选择 **百炼**，地址默认是 `https://dashscope.aliyuncs.com/compatible-mode/v1`，填写对应地域的百炼 API Key。百炼按地域绑定密钥，调用哪个地域的地址就用哪个地域的密钥。推荐改用业务空间专属地址，例如 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`。模型填 `decision-model`；预览版 `decision-model-preview` 即将下线，不建议继续使用。百炼的决策模型需要先联系商务经理开通。启用后，使用决策模型的检索会将问题、共享证据和候选原文片段发送给百炼。
+要使用阿里云百炼，在决策模型中选择 **百炼**，接口地址填**业务空间专属地址**，并填写该地域的百炼 API Key。百炼按地域绑定密钥，调用哪个地域的地址就用哪个地域的密钥。
+
+百炼的决策模型只提供在业务空间专属地址上，共享地址 `https://dashscope.aliyuncs.com/compatible-mode/v1` 没有 `/systemone` 路由，填共享地址会返回 404。各地域地址如下：
+
+| 地域 | 接口地址 |
+| --- | --- |
+| 华北 2（北京） | `https://{业务空间ID}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` |
+| 新加坡 | `https://{业务空间ID}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1` |
+| 日本（东京） | `https://{业务空间ID}.ap-northeast-1.maas.aliyuncs.com/compatible-mode/v1` |
+| 中国香港 | `https://{业务空间ID}.cn-hongkong.maas.aliyuncs.com/compatible-mode/v1` |
+| 美国（弗吉尼亚） | `https://{业务空间ID}.us-east-1.maas.aliyuncs.com/compatible-mode/v1` |
+| 德国（法兰克福） | `https://{业务空间ID}.eu-central-1.maas.aliyuncs.com/compatible-mode/v1` |
+
+模型填正式版 `decision-model`；预览版 `decision-model-preview` 将于 2026 年 12 月 14 日下线，不要继续使用。百炼的决策模型需要先联系商务经理开通。启用后，使用决策模型的检索会将问题、共享证据和候选原文片段发送给百炼。
 
 <Callout title="推广">
 [Zleap 开放平台](https://platform.zleap.com)现已提供自研和自部署的决策模型 **Zev-1**，全方位优于 Jev 模型，欢迎大家试用。
