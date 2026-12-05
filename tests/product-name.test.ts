@@ -10,9 +10,10 @@ describe('网页端显示名称', () => {
   });
 
   it('产品名既含中文也含品牌名', () => {
-    // 备案的网站名称需要体现个人主体，并保留可识别的品牌前缀。
+    // 备案的网站名称需要体现个人主体，同时保留一个可识别的词。
     expect(productName).toMatch(/[\u4e00-\u9fa5]/);
-    expect(productName).toContain('SAG Wiki');
+    expect(productName).toContain('Agent');
+    expect(productName).toContain('Wiki');
   });
 
   it('英文界面的名称不含中文字符', () => {
