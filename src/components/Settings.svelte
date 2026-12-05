@@ -1,6 +1,7 @@
 <script lang="ts">
  import {version as appVersion} from '../../src-tauri/tauri.conf.json';
  import {t,setLanguage,languageOptions,resolveLanguage} from '../lib/i18n';
+ import {displayName} from '../lib/product';
  import {onDestroy} from 'svelte';
  import Input from "./ui/Input.svelte";
  import Textarea from "./ui/Textarea.svelte";
@@ -388,7 +389,7 @@
     {:else}
      <section class="settings-about" aria-label={$t('关于 SAG Wiki')}>
       <div class="settings-about-mark">{@html logo}</div>
-      <div class="settings-about-copy"><h3>SAG Wiki</h3><p>{$t("向你的文件提问")}</p>{#if !web}<span>{$t('Tauri + Rust + SQLite')}</span>{/if}</div>
+      <div class="settings-about-copy"><h3>{$displayName}</h3><p>{$t("向你的文件提问")}</p>{#if !web}<span>{$t('Tauri + Rust + SQLite')}</span>{/if}</div>
       {#if !web||serviceInfo?.version}<span class="settings-about-version">v{web?serviceInfo?.version:appVersion}</span>{/if}
       <div class="settings-about-links"><a href="https://github.com/Zleap-AI/SAG-Wiki" target="_blank" rel="noopener noreferrer" on:click={event=>openAboutLink(event,'project')}>{$t('开源项目')} · GitHub</a><a href="https://zleap.com" target="_blank" rel="noopener noreferrer" on:click={event=>openAboutLink(event,'company')}>{$t('开发公司')} · Zleap</a></div>
      </section>

@@ -120,6 +120,8 @@ sag api mcp config --address https://api.example.com/mcp
 
 网页控制台另有来源校验：`sag api web external-url <地址>` 声明的地址必须与浏览器访问的域名一致，否则网页请求返回 `403 invalid_host`。用 Nginx 代理时把它设为对外域名即可。
 
+网页端与���理后台显示的名称取自同一个名称常量（`src/lib/product.ts`），页面标题也用它。用域名对外提供服务时，把它改成备案时填写的网站名称，页面显示名与备案名称就保持一致；修改后需要重新构建前端。
+
 ## 团队知识库
 
 SAG Wiki 可以作为云托管的多 Agent 知识库使用：管理员在 `/admin` 创建团队，每个团队有独立工作目录和多个授权 Key，Agent 通过 MCP 上传、修改、删除和查询文档。接口参数见 [团队知识库](/zh/docs/team-knowledge)。

@@ -2,6 +2,7 @@
  import {onMount,tick} from 'svelte';
  import {t,setLanguage,resolveBrowserLanguage,language,interfaceLocales} from './lib/i18n';
  import {logo} from './lib/icons';
+ import {displayName} from './lib/product';
  import * as api from './lib/admin-connection';
  import {applyTheme,watchSystemTheme} from './lib/theme';
  import Modal from './components/ui/Modal.svelte';
@@ -156,7 +157,7 @@
 
 <main class="admin" id="admin-main">
  <header>
-  <div class="brand">{@html logo}<h1>SAG Wiki · {$t('团队管理后台')}</h1></div>
+  <div class="brand">{@html logo}<h1>{$displayName} · {$t('团队管理后台')}</h1></div>
   {#if token}<button class="outline" onclick={signOut}>{$t('退出')}</button>{/if}
  </header>
 

@@ -2,6 +2,7 @@
  import {onMount} from 'svelte';
  import {connectWeb,disconnectWeb,onWebAccessCodeRequired,onWebSignOut,savedWebCode} from './lib/web-connection';
  import {logo} from './lib/icons';
+ import {displayName} from './lib/product';
  import {t,setLanguage,resolveBrowserLanguage} from './lib/i18n';
  import App from './App.svelte';
  let connected=false,checking=true,busy=false,requiresCode=true,code='',error='';
@@ -28,7 +29,7 @@
 {:else}
  <main class="web-login">
   <form on:submit|preventDefault={()=>signIn(code)}>
-   <div class="web-brand">{@html logo}<h1>SAG Wiki</h1></div>
+   <div class="web-brand">{@html logo}<h1>{$displayName}</h1></div>
    <label for="web-code">{$t('网页访问码')}</label>
    <input id="web-code" type="password" bind:value={code} autocomplete="current-password" spellcheck="false" required/>
    {#if error}<p class="form-error" role="alert">{$t(error)}</p>{/if}

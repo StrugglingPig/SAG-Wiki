@@ -2,6 +2,7 @@
 
 ## 0.4.7
 
+- **网页端显示名称统一**：网页端与管理台的标题、品牌名改为读取同一个名称常量（`src/lib/product.ts`）。用域名对外提供服务时，把它改成备案时填写的网站名称，页面显示名与备案名称即可保持一致；桌面端的发布标识与安装包名不变。
 - **MCP 客户端配置支持自定义域名**：服务在 `sag api status` 中公布 MCP 端点允许的域名，`sag api mcp config --address` 据此接受这些域名，导出可直接导入客户端的配置。
 - **MCP 可通过自定义域名对外提供**：自托管时用 Nginx 把自己的域名反向代理到服务，需要用 `SAG_MCP_ALLOWED_HOSTS` 声明对外域名（浏览器端 MCP 客户端另需 `SAG_MCP_ALLOWED_ORIGINS`），设置后 MCP 端点不再只接受本机 Host 名称。网页控制台请用 `sag api web external-url` 声明对外域名，否则网页请求会被来源校验拒绝。
 - **决策模型接入百炼**：决策模型供应商新增 **百炼**，直接调用百炼原生的决策模型（System One 协议，`/compatible-mode/v1/systemone`）。程序按百炼要求把判定条件与候选片段拼成纯文本，候选较多时自动分批。地址须填业务空间专属地址 `https://{业务空间ID}.{地域}.maas.aliyuncs.com/compatible-mode/v1`，共享地址没有该路由。模型默认填入正式版 `decision-model`。
@@ -14,6 +15,7 @@
 
 ### English
 
+- **One name in the web interface**: the page title and the brand name now come from a single name constant (`src/lib/product.ts`). When the service is published under a domain, change it to the site name filed with the registrar so the page and the filing agree; the desktop release identity and package name are unchanged.
 - **MCP client configuration accepts a custom domain**: the service publishes the names the MCP endpoint answers on in `sag api status`, and `sag api mcp config --address` accepts them so the exported configuration can be imported into a client directly.
 - **Publish MCP under a custom domain**: a self-hosted setup can reverse proxy its own domain to the service. Declare the public names with `SAG_MCP_ALLOWED_HOSTS` (and `SAG_MCP_ALLOWED_ORIGINS` for browser based MCP clients) so the MCP endpoint no longer rejects every host but the local ones. Point `sag api web external-url` at the public domain so the web console passes its origin check.
 - **Bailian decision model**: the decision model providers now include **Bailian**, which is called through its native decision model over the System One protocol at `/compatible-mode/v1/systemone`. The app joins the decision criteria and the candidate passage into the plain text Bailian expects and splits a long candidate list over several requests. The address must be the per workspace endpoint `https://{WorkspaceId}.{region}.maas.aliyuncs.com/compatible-mode/v1`; the shared address has no such route. The model defaults to the release model `decision-model`.

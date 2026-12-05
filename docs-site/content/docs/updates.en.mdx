@@ -7,10 +7,11 @@ description: "Major features and improvements by version."
 
 Major changes by version. See the feature guides for instructions and the [Installation page](/en/docs/installation) for downloads.
 
-<span data-docs-changelog-sha="e06d5bd38de366fa7b44a1e5dc52590bc904e7d9a0b11d75168974dd51022a9e" aria-hidden="true" />
+<span data-docs-changelog-sha="f6a04dc060ee615fcf4025a770dd4216dbad8525ddf888443a809fcb30b08332" aria-hidden="true" />
 
 ## 0.4.7
 
+- **One name in the web interface**: the page title and the brand name now come from a single name constant (`src/lib/product.ts`). When the service is published under a domain, change it to the site name filed with the registrar so the page and the filing agree; the desktop release identity and package name are unchanged.
 - **MCP client configuration accepts a custom domain**: the service publishes the names the MCP endpoint answers on in `sag api status`, and `sag api mcp config --address` accepts them so the exported configuration can be imported into a client directly.
 - **Publish MCP under a custom domain**: a self-hosted setup can reverse proxy its own domain to the service. Declare the public names with `SAG_MCP_ALLOWED_HOSTS` (and `SAG_MCP_ALLOWED_ORIGINS` for browser based MCP clients) so the MCP endpoint no longer rejects every host but the local ones. Point `sag api web external-url` at the public domain so the web console passes its origin check.
 - **Bailian decision model**: the decision model providers now include **Bailian**, which is called through its native decision model over the System One protocol at `/compatible-mode/v1/systemone`. The app joins the decision criteria and the candidate passage into the plain text Bailian expects and splits a long candidate list over several requests. The address must be the per workspace endpoint `https://{WorkspaceId}.{region}.maas.aliyuncs.com/compatible-mode/v1`; the shared address has no such route. The model defaults to the release model `decision-model`.
